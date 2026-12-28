@@ -13,10 +13,11 @@ use mod_api::{
 };
 
 use crate::ID;
-use crate::car::{self, Driven, SCALE};
-use crate::drive::{self, Input, Motion, TOP};
+use crate::car::{self, Driven};
+use crate::drive::{self, Input, Motion};
 use crate::models::{self, Part};
 use crate::net::{self, Drive};
+use crate::specs::{BODIES, Body, Build, Ground, SCALE};
 
 const SPRITE: &str = "motorworks:entity/car_materials";
 /// Pressed down this much each tick, so that the game still sees the car on the ground.
@@ -30,13 +31,8 @@ const LOCK: f32 = 0.45;
 /// How big a player sits in a car, and a pixel of a player in blocks.
 const DRIVER: f32 = 0.8;
 const PIXEL: f32 = 0.9375 / 16.0;
-/// Where the driver's hips are on the car, in its pixels.
-const SEAT: [f32; 2] = [5.2, -2.4];
 /// The driver's body leans back.
 const LEAN: f32 = 0.14;
-/// Half the box that hits walls, and its height, in blocks for the real car's size.
-const WIDE: f32 = 1.6;
-const HIGH: f32 = 0.95;
 const FORGET: u32 = 40;
 
 const HARD: [&str; 9] = [
@@ -75,13 +71,13 @@ struct State {
     /// Where the car looked at the last frame.
     shown: Option<f64>,
     place: Option<[f64; 3]>,
-    ground: f64,
+    ground: Ground,
     /// Ticks since the game last saw the car on the ground.
     air: u32,
     /// By the game's number for the player.
     seen: HashMap<u32, Seen>,
     engine: Option<SoundRef>,
-    grounds: HashMap<BlockKey, f64>,
+    grounds: HashMap<BlockKey, Ground>,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Mutex::default);
@@ -96,7 +92,8 @@ struct Kept {
     parts: Vec<(&'static str, u32, [f32; 3])>,
 }
 
-static KEPT: OnceLock<Option<Kept>> = OnceLock::new();
+/// The models of the cars, in the order of `BODIES`.
+static KEPT: OnceLock<Vec<Option<Kept>>> = OnceLock::new();
 
 /// Whether this client's player drives.
 pub fn drives() -> bool {
@@ -151,7 +148,7 @@ pub fn drive(host: &mut dyn ClientHost, player: PlayerRef) {
             st.motion.speed = [0.0; 2];
         }
         st.was = st.motion;
-        st.motion = st.motion.step(&input);
+        st.motion = st.motion.step(&input, &car.build.handling());
         st.motion
     };
     if motion.speed != [0.0; 2] {
@@ -181,38 +178,40 @@ pub fn drive(host: &mut dyn ClientHost, player: PlayerRef) {
     }
 }
 
-/// The part of its top speed that a car makes on what is under it.
-fn ground(host: &dyn ClientHost, player: PlayerRef, at: [f64; 3]) -> f64 {
+/// What is under a car.
+fn ground(host: &dyn ClientHost, player: PlayerRef, at: [f64; 3]) -> Ground {
     let Some(level) = player.level(host) else {
-        return 1.0;
+        return Ground::Road;
     };
     let below = |down: f64| {
         let pos = [at[0], at[1] - down, at[2]].map(|v| v.floor() as i32);
         level.block(host, pos)
     };
-    let Some(block) = below(0.1) else { return 1.0 };
+    let Some(block) = below(0.1) else {
+        return Ground::Road;
+    };
     let name = block.id(host);
     // Over an edge or a slab's hollow it is as it was.
     if name.ends_with("air") {
-        return state().ground.max(0.4);
+        return state().ground;
     }
     if let Some(known) = state().grounds.get(&block) {
         return *known;
     }
-    let part = grip_of(&name);
-    state().grounds.insert(block, part);
-    part
+    let ground = ground_of(&name);
+    state().grounds.insert(block, ground);
+    ground
 }
 
-fn grip_of(name: &str) -> f64 {
+fn ground_of(name: &str) -> Ground {
     let is = |all: &[&str]| all.iter().any(|w| name.contains(w));
     // Sandstone is stone.
     if is(&HARD) {
-        1.0
+        Ground::Road
     } else if is(&LOOSE) {
-        0.4
+        Ground::Loose
     } else {
-        0.6
+        Ground::Soft
     }
 }
 
@@ -227,22 +226,27 @@ pub fn walk(event: &mut MovementInputEvent) {
 }
 
 /// How high the driver's eyes are, in blocks.
-fn eyes() -> f32 {
-    SEAT[0] * SCALE / 16.0 + 16.0 * DRIVER * PIXEL
+fn eyes(body: &Body) -> f32 {
+    body.seat[0] * SCALE / 16.0 + 16.0 * DRIVER * PIXEL
 }
 
 /// The driver is as wide as the car, so that walls stop it.
 pub fn size(event: &mut EntitySizeEvent<'_>) {
     let st = state();
-    if st.me == Some(event.entity) && st.car.is_some() {
-        *event.size = [WIDE * SCALE, (HIGH * SCALE).max(eyes() + 0.1), eyes()];
+    if st.me == Some(event.entity)
+        && let Some(car) = st.car
+    {
+        let body = car.build.body();
+        let ([wide, high], eyes) = (body.bounds, eyes(body));
+        *event.size = [wide * SCALE, (high * SCALE).max(eyes + 0.1), eyes];
     }
 }
 
 /// Once a tick.
 pub fn tick(host: &mut dyn ClientHost) {
     if KEPT.get().is_none() {
-        let _ = KEPT.set(keep(host));
+        let all = (0..BODIES.len()).map(|n| keep(host, n)).collect();
+        let _ = KEPT.set(all);
     }
     let me = host.local_player();
     let ids: Vec<(u32, u128)> = {
@@ -266,12 +270,12 @@ pub fn tick(host: &mut dyn ClientHost) {
 
 /// The engine is the game's own minecart for now, played higher the faster the car goes.
 fn hum(host: &dyn ClientHost, me: Option<PlayerRef>) {
-    let (on, speed, engine) = {
+    let (car, speed, engine) = {
         let st = state();
-        (st.car.is_some(), st.motion.split()[0].abs(), st.engine)
+        (st.car, st.motion.split()[0].abs(), st.engine)
     };
     let at = me.and_then(|p| p.entity().position(host));
-    let (true, Some(at)) = (on, at) else {
+    let (Some(car), Some(at)) = (car, at) else {
         if let Some(engine) = engine {
             engine.stop(host);
             state().engine = None;
@@ -279,9 +283,10 @@ fn hum(host: &dyn ClientHost, me: Option<PlayerRef>) {
         return;
     };
     // Five gears, each from low to high.
-    let gear = (speed / TOP * 5.0).min(4.99);
+    let part = (speed / car.build.handling().top).min(1.0);
+    let gear = (part * 5.0).min(4.99);
     let pitch = 0.6 + 0.5 * gear.fract() + 0.16 * gear.floor();
-    let volume = 0.25 + 0.35 * (speed / TOP).min(1.0);
+    let volume = 0.25 + 0.35 * part;
     if let Some(engine) = engine
         && engine.set_pitch(host, pitch as f32)
     {
@@ -322,15 +327,16 @@ pub fn frame(host: &mut dyn ClientHost, partial: f32) {
 
 /// The driver sits a little behind the middle of the car.
 pub fn look(host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
-    let (drives, yaw) = {
+    let (car, yaw) = {
         let st = state();
-        (st.car.is_some(), st.shown.unwrap_or(st.motion.yaw))
+        (st.car, st.shown.unwrap_or(st.motion.yaw))
     };
-    if !drives || host.camera_type() != CameraType::FirstPerson {
+    let Some(car) = car else { return };
+    if host.camera_type() != CameraType::FirstPerson {
         return;
     }
     let [x, z] = drive::ahead(yaw);
-    let back = f64::from((SEAT[1] - 1.0) * SCALE / 16.0);
+    let back = f64::from((car.build.body().seat[1] - 1.0) * SCALE / 16.0);
     event.position[0] += x * back;
     event.position[2] += z * back;
 }
@@ -352,6 +358,7 @@ pub fn own_body(event: &mut RenderFirstPersonBodyEvent<'_>) {
 /// A car as it is drawn in this frame.
 #[derive(Clone, Copy)]
 struct Shown {
+    build: Build,
     yaw: f32,
     steer: f32,
     rolled: f32,
@@ -362,6 +369,7 @@ fn shown(id: u32, partial: f32) -> Option<Shown> {
     let s = st.seen.get(&id).filter(|s| s.car.on)?;
     let mix = |a: f32, b: f32| a + (b - a) * partial;
     let mut out = Shown {
+        build: s.car.build,
         yaw: between(s.was.yaw.into(), s.car.yaw.into(), partial.into()) as f32,
         steer: mix(s.was.steer, s.car.steer),
         rolled: mix(s.rolled[0], s.rolled[1]),
@@ -395,8 +403,9 @@ pub fn pose(event: &mut SetPlayerPoseEvent<'_>) {
     // The model's front is -z and its y goes down. It is moved and turned by its hips, which are 12
     // pixels above the feet.
     let turn = (car.yaw - event.player.body_yaw).to_radians();
-    let hips = SEAT[0] * SCALE / 16.0 / PIXEL;
-    let ahead = SEAT[1] * SCALE / 16.0 / PIXEL;
+    let seat = car.build.body().seat;
+    let hips = seat[0] * SCALE / 16.0 / PIXEL;
+    let ahead = seat[1] * SCALE / 16.0 / PIXEL;
     let mut root = PartPose::ZERO.translated(-ahead * turn.sin(), 12.0 - hips, -ahead * turn.cos());
     (root.x_rot, root.y_rot) = (-LEAN, turn);
     (root.x_scale, root.y_scale, root.z_scale) = (DRIVER, DRIVER, DRIVER);
@@ -428,7 +437,8 @@ pub fn draw(event: &mut RenderPlayerPreEvent<'_>) {
     let Some(car) = shown(event.player.id, event.player.partial) else {
         return;
     };
-    let Some(Some(kept)) = KEPT.get() else { return };
+    let kept = KEPT.get().and_then(|k| k.get(usize::from(car.build.body)));
+    let Some(Some(kept)) = kept else { return };
     let posed: Vec<_> = kept
         .parts
         .iter()
@@ -455,14 +465,15 @@ pub fn draw(event: &mut RenderPlayerPreEvent<'_>) {
     draw.pop();
 }
 
-fn keep(host: &mut dyn ClientHost) -> Option<Kept> {
-    let children = models::CAR.iter().map(|p| (p.name.clone(), bake(p)));
+fn keep(host: &mut dyn ClientHost, body: usize) -> Option<Kept> {
+    let (car, id) = (&models::CARS[body], BODIES[body].id);
+    let children = car.iter().map(|p| (p.name.clone(), bake(p)));
     let tree = ModelPart::new(Vec::new(), children.collect(), PartPose::ZERO);
-    let model = host.keep_model(&Identifier::parse(&format!("{ID}:f1_car")).ok()?, &tree);
+    let model = host.keep_model(&Identifier::parse(&format!("{ID}:{id}")).ok()?, &tree);
     if let Err(e) = &model {
-        eprintln!("motorworks: the car will not be seen: {e:?}");
+        eprintln!("motorworks: {id} will not be seen: {e:?}");
     }
-    let parts = models::CAR.iter();
+    let parts = car.iter();
     let parts = parts.filter_map(|p| Some((p.name.as_str(), tree.part_index(&p.name)?, p.at)));
     Some(Kept {
         parts: parts.collect(),
@@ -493,13 +504,14 @@ fn normal(c: [[f32; 3]; 4]) -> [f32; 3] {
 
 /// The speed and the keys, in the lower right corner.
 pub fn hud(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
-    let (drives, speed, ground) = {
+    let (car, speed, ground) = {
         let st = state();
-        (st.car.is_some(), st.motion.split()[0], st.ground)
+        (st.car, st.motion.split()[0], st.ground)
     };
-    if !drives || host.current_screen().is_some() {
+    let Some(car) = car.filter(|_| host.current_screen().is_none()) else {
         return;
-    }
+    };
+    let ground = car.build.handling().on[ground as usize];
     let [w, h] = draw.size();
     let mut right = |text: &str, y: f32, colour: u32, scale: f32| {
         let x = w - 8.0 - draw.text_width(text) * scale;
@@ -514,7 +526,7 @@ pub fn hud(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
         _ => usual.to_owned(),
     };
     right(
-        &format!("{:.0}", drive::shown(speed)),
+        &format!("{:.0}", car.build.shown(speed)),
         h - 40.0,
         0xFFFF_FFFF,
         3.0,
@@ -549,11 +561,11 @@ mod tests {
             "minecraft:dirt_path",
             "minecraft:sandstone",
         ] {
-            assert_eq!(grip_of(road), 1.0, "{road}");
+            assert_eq!(ground_of(road), Ground::Road, "{road}");
         }
-        assert_eq!(grip_of("minecraft:grass_block"), 0.6);
+        assert_eq!(ground_of("minecraft:grass_block"), Ground::Soft);
         for soft in ["minecraft:red_sand", "minecraft:snow_block"] {
-            assert_eq!(grip_of(soft), 0.4, "{soft}");
+            assert_eq!(ground_of(soft), Ground::Loose, "{soft}");
         }
     }
 
@@ -565,7 +577,10 @@ mod tests {
 
     #[test]
     fn each_face_looks_away_from_its_wheel() {
-        let wheel = models::CAR.iter().find(|p| p.name == "rear_left").unwrap();
+        let wheel = models::CARS[0]
+            .iter()
+            .find(|p| p.name == "rear_left")
+            .unwrap();
         let tread = wheel
             .faces
             .iter()

@@ -18,9 +18,9 @@ def main():
     newest = max(p.stat().st_mtime for p in (ROOT / "src").rglob("*") if p.is_file())
     if (ROOT / "mod.wasm").stat().st_mtime < newest or wasm != (ROOT / "mod.wasm").read_bytes():
         sys.exit("The mod holds old code.")
-    if (ROOT / "src/meshes.bin").read_bytes() not in wasm:
+    if any(p.read_bytes() not in wasm for p in (ROOT / "src/meshes").glob("*.bin")):
         sys.exit("The mod holds an old car.")
-    print(f"{PACKED}: its code and its car are new.")
+    print(f"{PACKED}: its code and its cars are new.")
 
 
 if __name__ == "__main__":

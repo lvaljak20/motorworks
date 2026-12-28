@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "motorworks:block/garage_bench"
+    },
+    "facing=east": {
+      "model": "motorworks:block/garage_bench",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "motorworks:block/garage_bench",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "motorworks:block/garage_bench",
+      "y": 270
+    }
+  }
+}

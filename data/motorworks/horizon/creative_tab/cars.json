@@ -2,6 +2,15 @@
   "title": "itemGroup.motorworks",
   "icon": "motorworks:f1_car",
   "items": [
-    "motorworks:f1_car"
+    "motorworks:garage_bench",
+    "motorworks:f1_car",
+    "motorworks:f1_car_body",
+    "motorworks:small_engine",
+    "motorworks:medium_engine",
+    "motorworks:large_engine",
+    "motorworks:racing_engine",
+    "motorworks:road_wheels",
+    "motorworks:offroad_wheels",
+    "motorworks:racing_wheels"
   ]
 }

@@ -5,32 +5,32 @@
 use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use mod_api::item::item_stack::ItemStack;
 use mod_api::{
     AttachmentCodec, AttachmentError, AttachmentStore, AttachmentType, AttributeModifier,
     AttributeOperation, Compound, EntityRef, EntitySpawn, EntityTypeKey, GeneralEntityCategory,
-    GeneralSavePolicy, Holder, Host, HostSide, Identifier, InteractionResult, ItemKey, ItemPart,
-    LevelRef, LivingRef, ModifierLifetime, PlayerRef, Registrar, ServerHost, SoundSource,
-    SpawnBody, Tag, UseOnEvent,
+    GeneralSavePolicy, Holder, Host, HostSide, Identifier, InteractionResult, ItemPart, LevelRef,
+    LivingRef, ModifierLifetime, PlayerRef, Registrar, ServerHost, SoundSource, SpawnBody, Tag,
+    UseOnEvent,
 };
 
-use crate::ID;
 use crate::net::Drive;
+use crate::specs::{Build, SCALE};
+use crate::{ID, items};
 
 /// The entity's id.
 pub const CAR: &str = "motorworks:car";
-const ITEM: &str = "motorworks:f1_car";
-/// How large a car is beside the real one.
-pub const SCALE: f32 = 1.2;
 /// Width and height of what is clicked.
 const BOX: [f64; 2] = [2.2, 1.1];
 /// Marks the displays that show cars, and how near they are to the cars they show.
 const SHOWS: &str = "motorworks.car";
+/// Begins the display's tag that says which car it is: `motorworks.build.f1_car.racing.racing`.
+const BUILT: &str = "motorworks.build.";
 const TOGETHER: f64 = 0.4;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Driven {
     pub on: bool,
+    pub build: Build,
     pub yaw: f32,
     pub steer: f32,
     pub speed: f32,
@@ -39,6 +39,11 @@ pub struct Driven {
 impl Driven {
     pub const NOT: Self = Self {
         on: false,
+        build: Build {
+            body: 0,
+            engine: 0,
+            wheels: 0,
+        },
         yaw: 0.0,
         steer: 0.0,
         speed: 0.0,
@@ -58,6 +63,14 @@ static DRIVES: AttachmentType<Driven> = AttachmentType {
 fn encode(d: &Driven) -> Result<Compound, AttachmentError> {
     let mut out = Compound::default();
     out.insert("on".into(), Tag::Byte(i8::from(d.on)));
+    let b = d.build;
+    for (name, id) in [
+        ("body", b.body().id),
+        ("engine", b.engine().id),
+        ("wheels", b.wheels().id),
+    ] {
+        out.insert(name.into(), Tag::String(id.into()));
+    }
     for (name, v) in [("yaw", d.yaw), ("steer", d.steer), ("speed", d.speed)] {
         out.insert(name.into(), Tag::Float(v.to_bits()));
     }
@@ -73,8 +86,14 @@ fn decode(data: &Compound) -> Result<Driven, AttachmentError> {
         Some(Tag::Float(v)) if f32::from_bits(*v).is_finite() => Ok(f32::from_bits(*v)),
         _ => Err(AttachmentError::Decode),
     };
+    // Those who sat in a car before there were parts have none of these.
+    let word = |name: &str| match data.get(&name.into()) {
+        Some(Tag::String(id)) => id.to_string_lossy().to_string(),
+        _ => String::new(),
+    };
     Ok(Driven {
         on: byte("on")? != 0,
+        build: Build::named(&word("body"), &word("engine"), &word("wheels")),
         yaw: float("yaw")?,
         steer: float("steer")?,
         speed: float("speed")?,
@@ -82,7 +101,6 @@ fn decode(data: &Compound) -> Result<Driven, AttachmentError> {
 }
 
 struct Keys {
-    item: ItemKey,
     display: EntityTypeKey,
     air: mod_api::BlockKey,
 }
@@ -121,7 +139,8 @@ impl ItemPart for Item {
         }
         let level = player.level(host)?;
         let [yaw, _] = player.entity().rotation(host)?;
-        if !stand(host, level, event.hit.point, yaw) {
+        let build = items::build_of(event.stack)?;
+        if !stand(host, level, event.hit.point, yaw, build) {
             return Some(InteractionResult::Fail);
         }
         if player.is_creative(host) != Some(true) {
@@ -134,20 +153,23 @@ impl ItemPart for Item {
     }
 }
 
-fn stand(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32) -> bool {
+fn stand(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32, build: Build) -> bool {
     let mut spawn = EntitySpawn::new(SpawnBody::General);
     spawn.rotation = Some([yaw, 0.0]);
     if level.spawn_entity(host, CAR, at, &spawn).is_none() {
         return false;
     }
-    show(host, level, at, yaw);
+    show(host, level, at, yaw, build);
     true
 }
 
-fn show(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32) {
+fn show(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32, build: Build) {
     let floats = |v: &[f32]| Tag::List(v.iter().map(|v| Tag::Float(v.to_bits())).collect());
     let mut item = Compound::default();
-    item.insert("id".into(), Tag::String(ITEM.into()));
+    item.insert(
+        "id".into(),
+        Tag::String(format!("{ID}:{}", build.body().id).as_str().into()),
+    );
     item.insert("count".into(), Tag::Int(1));
     let mut laid = Compound::default();
     // The game gives every shown item half a turn, which is taken back here.
@@ -161,7 +183,10 @@ fn show(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32) {
     data.insert("transformation".into(), Tag::Compound(laid));
     data.insert("view_range".into(), Tag::Float(2.0f32.to_bits()));
     data.insert("Rotation".into(), floats(&[yaw, 0.0]));
-    data.insert("Tags".into(), Tag::List([Tag::String(SHOWS.into())].into()));
+    let (body, engine, wheels) = (build.body().id, build.engine().id, build.wheels().id);
+    let built = format!("{BUILT}{body}.{engine}.{wheels}");
+    let tags = [SHOWS, &built].map(|t| Tag::String(t.into()));
+    data.insert("Tags".into(), Tag::List(tags.into()));
     let dimension = level.dimension_id();
     if host
         .summon(dimension, "minecraft:item_display", at, data)
@@ -171,20 +196,38 @@ fn show(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32) {
     }
 }
 
-/// Takes a car off the ground, with what shows it. False when someone was faster.
-fn clear(host: &mut dyn ServerHost, level: LevelRef, car: EntityRef, at: [f64; 3]) -> bool {
+/// The build in a display's tags. A car from before there were parts has its own.
+fn built(tags: &[String]) -> Build {
+    let mut ids = tags
+        .iter()
+        .find_map(|t| t.strip_prefix(BUILT))
+        .unwrap_or_default()
+        .split('.');
+    let mut next = || ids.next().unwrap_or_default();
+    Build::named(next(), next(), next())
+}
+
+/// Takes a car off the ground, with what shows it. None when someone was faster.
+fn clear(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    car: EntityRef,
+    at: [f64; 3],
+) -> Option<Build> {
     if !car.discard(host) {
-        return false;
+        return None;
     }
-    let Some(keys) = KEYS.get() else { return true };
+    let mut build = Build::usual(0);
+    let keys = KEYS.get()?;
     let (low, high) = (at.map(|v| v - TOGETHER), at.map(|v| v + TOGETHER));
     for e in level.entities_in(host, low, high).unwrap_or_default() {
         let tags = e.tags(host).unwrap_or_default();
         if e.kind(host) == Some(keys.display) && tags.iter().any(|t| t == SHOWS) {
+            build = built(&tags);
             e.discard(host);
         }
     }
-    true
+    Some(build)
 }
 
 /// A car was used: the player gets in, or sneaking takes it along.
@@ -195,10 +238,9 @@ pub fn used(host: &mut dyn ServerHost, player: PlayerRef, car: EntityRef) {
     };
     if player.entity().is_shift_key_down(host) == Some(true) {
         if player.may_build(host) != Some(false)
-            && clear(host, level, car, at)
-            && let Some(keys) = KEYS.get()
+            && let Some(stack) = clear(host, level, car, at).and_then(items::car)
         {
-            let _ = player.give_stack(host, ItemStack::of(keys.item));
+            let _ = player.give_stack(host, stack);
         }
         return;
     }
@@ -207,17 +249,18 @@ pub fn used(host: &mut dyn ServerHost, player: PlayerRef, car: EntityRef) {
     }
     let yaw = car.rotation(host).map_or(0.0, |[yaw, _]| yaw);
     // First gone, so that no two players get into the same car.
-    if !clear(host, level, car, at) {
+    let Some(build) = clear(host, level, car, at) else {
         return;
-    }
+    };
     let driven = Driven {
         on: true,
+        build,
         yaw,
         ..Driven::NOT
     };
     if let Err(e) = DRIVES.set(host, Holder::Player(me), driven) {
         eprintln!("motorworks: could not get in: {e:?}");
-        stand(host, level, at, yaw);
+        stand(host, level, at, yaw, build);
         return;
     }
     free_hand(host, player);
@@ -244,20 +287,16 @@ pub fn hit(host: &mut dyn ServerHost, player: PlayerRef, car: EntityRef) {
     let (Some(level), Some(at)) = (player.level(host), car.position(host)) else {
         return;
     };
-    if player.may_build(host) == Some(false) || !clear(host, level, car, at) {
+    if player.may_build(host) == Some(false) {
         return;
     }
+    let Some(build) = clear(host, level, car, at) else {
+        return;
+    };
     if player.is_creative(host) != Some(true)
-        && let Some(keys) = KEYS.get()
+        && let Some(stack) = items::car(build)
     {
-        let _ = level.spawn_item(
-            host,
-            at[0],
-            at[1] + 0.3,
-            at[2],
-            ItemStack::of(keys.item),
-            10,
-        );
+        let _ = level.spawn_item(host, at[0], at[1] + 0.3, at[2], stack, 10);
     }
     let sound = "minecraft:block.metal.break";
     level.play_sound(host, sound, at, SoundSource::Players, 0.9, 0.8);
@@ -330,17 +369,10 @@ fn get_out(host: &mut dyn ServerHost, player: PlayerRef, car: Driven) {
     let (Some(level), Some(at)) = (player.level(host), player.entity().position(host)) else {
         return;
     };
-    if !stand(host, level, at, car.yaw)
-        && let Some(keys) = KEYS.get()
+    if !stand(host, level, at, car.yaw, car.build)
+        && let Some(stack) = items::car(car.build)
     {
-        let _ = level.spawn_item(
-            host,
-            at[0],
-            at[1] + 0.3,
-            at[2],
-            ItemStack::of(keys.item),
-            10,
-        );
+        let _ = level.spawn_item(host, at[0], at[1] + 0.3, at[2], stack, 10);
     }
     if let Some(beside) = beside(host, level, at, car) {
         let _ = player.entity().teleport_to(host, beside, None);
@@ -393,10 +425,10 @@ pub fn register(r: &mut dyn Registrar) {
     if let Err(e) = made {
         eprintln!("motorworks: no cars: {e:?}");
     }
-    let item = r.item_key(ITEM);
-    r.item_part(item, Item);
+    for item in items::catalog().iter().flat_map(|c| &c.cars) {
+        r.item_part(*item, Item);
+    }
     let _ = KEYS.set(Keys {
-        item,
         display: r.entity_type_key("minecraft:item_display"),
         air: r.block_key("minecraft:air"),
     });
@@ -410,11 +442,19 @@ mod tests {
     fn a_driven_car_is_saved_and_read_back() {
         let car = Driven {
             on: true,
+            build: Build::named("f1_car", "small", "offroad"),
             yaw: 271.5,
             steer: -0.5,
             speed: 1.25,
         };
         assert_eq!(decode(&encode(&car).unwrap()).unwrap(), car);
         assert!(decode(&Compound::default()).is_err());
+    }
+
+    #[test]
+    fn a_parked_car_is_told_by_its_tags() {
+        let tags = [SHOWS, "motorworks.build.f1_car.small.offroad"].map(str::to_owned);
+        assert_eq!(built(&tags), Build::named("f1_car", "small", "offroad"));
+        assert_eq!(built(&tags[..1]), Build::usual(0));
     }
 }

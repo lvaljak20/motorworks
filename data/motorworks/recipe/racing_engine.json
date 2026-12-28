@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PDP",
+    "PFP",
+    "BRB"
+  ],
+  "key": {
+    "B": "minecraft:iron_block",
+    "D": "minecraft:diamond",
+    "P": "minecraft:piston",
+    "F": "minecraft:blast_furnace",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "motorworks:racing_engine",
+    "count": 1
+  }
+}

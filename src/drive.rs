@@ -1,23 +1,16 @@
 //! How a car drives. No game code here. Distances are in blocks and times in ticks, 20 to a second.
 //! Yaw is the game's, in degrees: 0 looks to +z and 90 to -x.
 
-/// Blocks a tick on a road: 20 blocks a second, which no car goes past.
-pub const TOP: f64 = 1.0;
-/// The speedometer shows the real car's speed, which is this many times the speed in the world.
-const REAL: f64 = 4.0;
-const PULL: f64 = 0.018;
+use crate::specs::{Ground, Handling};
+
 const BRAKE: f64 = 0.04;
 const BACKWARD: f64 = 0.25;
 /// What rolling takes at any speed, and with the speed.
 const ROLL: f64 = 0.002;
 const DRAG: f64 = 0.006;
-/// Between the axles.
-const WHEELBASE: f64 = 2.4;
 /// The front wheels' furthest turn, in radians, and how much of it a tick brings.
 const LOCK: f64 = 0.36;
 const TURNS: f64 = 0.16;
-/// The sideways pull that the tyres stand: about 2.5 g, as the game's cars are light on their feet.
-const GRIP: f64 = 0.06;
 /// How much sideways speed is left after a tick, on the tyres' hold and with the handbrake on.
 const SLIP: f64 = 0.55;
 const SLIDE: f64 = 0.94;
@@ -32,8 +25,7 @@ pub struct Input {
     /// -1 is left and 1 right.
     pub steer: f64,
     pub on_ground: bool,
-    /// The part of the top speed that the ground allows.
-    pub ground: f64,
+    pub ground: Ground,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -59,24 +51,25 @@ impl Motion {
         [a * x + b * z, b * x - a * z]
     }
 
-    pub fn step(self, input: &Input) -> Motion {
+    pub fn step(self, input: &Input, car: &Handling) -> Motion {
         let steer = self.steer + (input.steer - self.steer).clamp(-TURNS, TURNS);
         if !input.on_ground {
             return Motion { steer, ..self };
         }
         let [mut fast, mut side] = self.split();
-        let top = TOP * input.ground;
+        let part = car.on[input.ground as usize];
+        let top = car.top * part;
         if input.gas && !input.brake {
             if fast < 0.0 {
                 fast = (fast + BRAKE).min(0.0);
             } else if fast < top {
-                fast = (fast + PULL * (1.0 - (fast / top).powi(2)) + ROLL).min(top);
+                fast = (fast + car.pull * (1.0 - (fast / top).powi(2)) + ROLL).min(top);
             }
         } else if input.brake {
             if fast > 0.0 {
                 fast = (fast - BRAKE).max(0.0);
             } else {
-                fast = (fast - PULL * 0.6).max(-BACKWARD * input.ground);
+                fast = (fast - car.pull * 0.6).max(-BACKWARD * part);
             }
         }
         // Soft ground holds back a car that comes onto it too fast.
@@ -92,8 +85,8 @@ impl Motion {
         }
         side *= if input.handbrake { SLIDE } else { SLIP };
         // A wheel turned by so much drives a circle, as long as the tyres hold.
-        let circle = fast * (steer * LOCK).tan() / WHEELBASE;
-        let hold = GRIP * if input.handbrake { 1.7 } else { 1.0 } / fast.abs().max(0.01);
+        let circle = fast * (steer * LOCK).tan() / car.wheelbase;
+        let hold = car.grip * if input.handbrake { 1.7 } else { 1.0 } / fast.abs().max(0.01);
         let turn = circle.clamp(-hold, hold);
         let [x, z] = ahead(self.yaw);
         let speed = [fast * x - side * z, fast * z + side * x];
@@ -122,14 +115,32 @@ impl Motion {
     }
 }
 
-/// What the speedometer shows, in km/h.
-pub fn shown(speed: f64) -> f64 {
-    speed.abs() * 20.0 * 3.6 * REAL
+/// Seconds until a car on a road makes nine tenths of its top speed.
+pub fn seconds_to_speed(car: &Handling) -> f64 {
+    let input = Input {
+        gas: true,
+        on_ground: true,
+        ..Input::default()
+    };
+    let mut motion = Motion::default();
+    let fast = |m: &Motion| m.split()[0] >= 0.9 * car.top * car.on[0];
+    let ticks = (0..1200).take_while(|_| {
+        motion = motion.step(&input, car);
+        !fast(&motion)
+    });
+    ticks.count() as f64 / 20.0
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::specs::Build;
+
+    const TOP: f64 = 1.0;
+
+    fn car() -> Handling {
+        Build::usual(0).handling()
+    }
 
     const ROAD: Input = Input {
         gas: true,
@@ -137,12 +148,12 @@ mod tests {
         handbrake: false,
         steer: 0.0,
         on_ground: true,
-        ground: 1.0,
+        ground: Ground::Road,
     };
 
     fn after(ticks: u32, mut m: Motion, input: Input) -> Motion {
         for _ in 0..ticks {
-            m = m.step(&input);
+            m = m.step(&input, &car());
         }
         m
     }
@@ -153,14 +164,13 @@ mod tests {
         assert!((0.6..0.95).contains(&soon), "{soon}");
         let top = after(400, Motion::default(), ROAD).split()[0];
         assert!(top > 0.95 * TOP && top <= TOP, "{top}");
-        assert!((shown(TOP) - 288.0).abs() < 1.0);
     }
 
     #[test]
     fn soft_ground_is_slower_and_slows_a_fast_car() {
         let fast = after(400, Motion::default(), ROAD);
         let grass = Input {
-            ground: 0.6,
+            ground: Ground::Soft,
             ..ROAD
         };
         let slow = after(200, fast, grass).split()[0];
@@ -247,5 +257,18 @@ mod tests {
             ..Motion::default()
         };
         assert_eq!(right.split(), [0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_better_engine_is_sooner_at_speed() {
+        let with = |engine| Build::named("f1_car", engine, "racing").handling();
+        let at = |car: Handling, ticks| {
+            (0..ticks)
+                .fold(Motion::default(), |m, _| m.step(&ROAD, &car))
+                .split()[0]
+        };
+        assert!(at(with("racing"), 40) > at(with("small"), 40));
+        let seconds = seconds_to_speed(&with("racing"));
+        assert!((2.0..8.0).contains(&seconds), "{seconds}");
     }
 }

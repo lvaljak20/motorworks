@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "KIK",
+    "I I",
+    "KIK"
+  ],
+  "key": {
+    "K": "minecraft:dried_kelp_block",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "motorworks:road_wheels",
+    "count": 1
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "KIK",
+    "ISI",
+    "KIK"
+  ],
+  "key": {
+    "K": "minecraft:dried_kelp_block",
+    "I": "minecraft:iron_ingot",
+    "S": "minecraft:slime_ball"
+  },
+  "result": {
+    "id": "motorworks:offroad_wheels",
+    "count": 1
+  }
+}

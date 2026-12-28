@@ -1,0 +1,115 @@
+//! The mod's items, and the build that a car keeps as an item.
+
+use std::sync::OnceLock;
+
+use mod_api::item::item_stack::{Component, ItemStack};
+use mod_api::{BlockKey, Compound, ItemKey, Registrar, Tag};
+
+use crate::ID;
+use crate::specs::{BODIES, Build, ENGINES, WHEELS};
+
+const ENGINE: &str = "engine";
+const TYRES: &str = "wheels";
+
+/// Each list is in the order of its list in `specs`.
+pub struct Catalog {
+    pub cars: Vec<ItemKey>,
+    pub bodies: Vec<ItemKey>,
+    pub engines: Vec<ItemKey>,
+    pub wheels: Vec<ItemKey>,
+    pub bench: BlockKey,
+}
+
+static CATALOG: OnceLock<Catalog> = OnceLock::new();
+
+pub fn catalog() -> Option<&'static Catalog> {
+    CATALOG.get()
+}
+
+pub fn register(r: &mut dyn Registrar) {
+    let mut item = |path: String| r.item_key(&format!("{ID}:{path}"));
+    let cars = BODIES.iter().map(|b| item(b.id.to_owned())).collect();
+    let bodies = BODIES
+        .iter()
+        .map(|b| item(format!("{}_body", b.id)))
+        .collect();
+    let engines = ENGINES
+        .iter()
+        .map(|e| item(format!("{}_engine", e.id)))
+        .collect();
+    let wheels = WHEELS
+        .iter()
+        .map(|w| item(format!("{}_wheels", w.id)))
+        .collect();
+    let bench = r.block_key(&format!("{ID}:garage_bench"));
+    let _ = CATALOG.set(Catalog {
+        cars,
+        bodies,
+        engines,
+        wheels,
+        bench,
+    });
+}
+
+/// `minecraft:custom_data`. The game keeps and syncs it with the item, wherever the item goes.
+struct CustomData;
+
+impl Component for CustomData {
+    type Value = Compound;
+
+    fn id(&self) -> &str {
+        "minecraft:custom_data"
+    }
+
+    fn decode(&self, value: &Tag) -> Option<Compound> {
+        match value {
+            Tag::Compound(c) => Some(c.clone()),
+            _ => None,
+        }
+    }
+
+    fn encode(&self, value: Compound) -> Tag {
+        Tag::Compound(value)
+    }
+}
+
+/// The build of a car that is an item. None if it is no car.
+pub fn build_of(stack: &ItemStack) -> Option<Build> {
+    let body = catalog()?.cars.iter().position(|c| *c == stack.item())?;
+    let ours = stack
+        .get(&CustomData)
+        .and_then(|d| match d.get(&ID.into()) {
+            Some(Tag::Compound(ours)) => Some(ours.clone()),
+            _ => None,
+        });
+    let word = |key: &str| match ours.as_ref().and_then(|d| d.get(&key.into())) {
+        Some(Tag::String(id)) => id.to_string_lossy().to_string(),
+        _ => String::new(),
+    };
+    Some(Build::named(BODIES[body].id, &word(ENGINE), &word(TYRES)))
+}
+
+fn write(stack: &mut ItemStack, build: Build) {
+    let mut ours = Compound::default();
+    ours.insert(ENGINE.into(), Tag::String(build.engine().id.into()));
+    ours.insert(TYRES.into(), Tag::String(build.wheels().id.into()));
+    let mut data = stack.get(&CustomData).unwrap_or_default();
+    data.insert(ID.into(), Tag::Compound(ours));
+    if let Err(e) = stack.set(&CustomData, data) {
+        eprintln!("motorworks: a car lost its parts: {e:?}");
+    }
+}
+
+/// A car as an item.
+pub fn car(build: Build) -> Option<ItemStack> {
+    let item = catalog()?.cars.get(usize::from(build.body))?;
+    let mut stack = ItemStack::of(*item);
+    write(&mut stack, build);
+    Some(stack)
+}
+
+/// The same car, name and all, with other parts.
+pub fn refitted(mut stack: ItemStack, build: Build) -> ItemStack {
+    write(&mut stack, build);
+    stack
+}

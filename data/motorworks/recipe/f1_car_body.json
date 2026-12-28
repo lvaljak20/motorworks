@@ -2,21 +2,19 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "GLP",
+    "GLY",
     "IBI",
-    "KFK"
+    "III"
   ],
   "key": {
     "G": "minecraft:green_dye",
+    "Y": "minecraft:yellow_dye",
     "L": "minecraft:leather",
-    "P": "minecraft:piston",
     "I": "minecraft:iron_ingot",
-    "B": "minecraft:iron_block",
-    "K": "minecraft:dried_kelp_block",
-    "F": "minecraft:blast_furnace"
+    "B": "minecraft:iron_block"
   },
   "result": {
-    "id": "motorworks:f1_car",
+    "id": "motorworks:f1_car_body",
     "count": 1
   }
 }
