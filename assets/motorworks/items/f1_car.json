@@ -1,0 +1,21 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": [
+          "none"
+        ],
+        "model": {
+          "type": "minecraft:model",
+          "model": "motorworks:item/f1_car"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "motorworks:item/f1_car_icon"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+id = "motorworks"
+name = "Motorworks"
+version = "0.1.0"
+description = "Drivable European cars from the 1920s to the 1970s, crafted from vanilla materials"
+authors = ["Luka Valjak"]
+license = "MIT"
+homepage = "https://github.com/lvaljak20/motorworks"
+issues = "https://github.com/lvaljak20/motorworks/issues"
+# A wasm mod: `cargo horizon-mod build --wasm` builds src/ against the SDK build that Cargo.toml pins.
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[wasm]
+sha512 = "5d37a57582e131dfbc4b4bf29c4eed9db248712b564a8290fbb53101b2ec26c53b87b89f14954b411d9891611290abf8df8445ea2070a5fad2eb6d3f5229e793"
+toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GLP",
+    "IBI",
+    "KFK"
+  ],
+  "key": {
+    "G": "minecraft:green_dye",
+    "L": "minecraft:leather",
+    "P": "minecraft:piston",
+    "I": "minecraft:iron_ingot",
+    "B": "minecraft:iron_block",
+    "K": "minecraft:dried_kelp_block",
+    "F": "minecraft:blast_furnace"
+  },
+  "result": {
+    "id": "motorworks:f1_car",
+    "count": 1
+  }
+}
