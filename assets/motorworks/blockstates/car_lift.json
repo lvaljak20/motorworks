@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "motorworks:block/car_lift"
+    },
+    "facing=east": {
+      "model": "motorworks:block/car_lift"
+    },
+    "facing=south": {
+      "model": "motorworks:block/car_lift"
+    },
+    "facing=west": {
+      "model": "motorworks:block/car_lift"
+    }
+  }
+}

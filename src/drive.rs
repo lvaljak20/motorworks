@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn a_better_engine_is_sooner_at_speed() {
-        let with = |engine| Build::named("f1_car", engine, "racing").handling();
+        let with = |engine| Build::named("f1_car", engine, "racing", "racing").handling();
         let at = |car: Handling, ticks| {
             (0..ticks)
                 .fold(Motion::default(), |m, _| m.step(&ROAD, &car))

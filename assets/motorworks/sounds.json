@@ -1,0 +1,33 @@
+{
+  "lift.bolt": {
+    "subtitle": "subtitles.motorworks.lift.bolt",
+    "sounds": [
+      "motorworks:lift/bolt_1",
+      "motorworks:lift/bolt_2"
+    ]
+  },
+  "lift.unbolt": {
+    "subtitle": "subtitles.motorworks.lift.unbolt",
+    "sounds": [
+      "motorworks:lift/unbolt"
+    ]
+  },
+  "lift.raise": {
+    "subtitle": "subtitles.motorworks.lift.raise",
+    "sounds": [
+      "motorworks:lift/raise"
+    ]
+  },
+  "lift.lower": {
+    "subtitle": "subtitles.motorworks.lift.lower",
+    "sounds": [
+      "motorworks:lift/lower"
+    ]
+  },
+  "car.door": {
+    "subtitle": "subtitles.motorworks.car.door",
+    "sounds": [
+      "motorworks:car/door"
+    ]
+  }
+}

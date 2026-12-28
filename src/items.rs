@@ -6,18 +6,23 @@ use mod_api::item::item_stack::{Component, ItemStack};
 use mod_api::{BlockKey, Compound, ItemKey, Registrar, Tag};
 
 use crate::ID;
-use crate::specs::{BODIES, Build, ENGINES, WHEELS};
+use crate::lift::Piece;
+use crate::specs::{BODIES, Build, ENGINES, SEATS, WHEELS};
 
 const ENGINE: &str = "engine";
+const SEAT: &str = "seat";
 const TYRES: &str = "wheels";
 
 /// Each list is in the order of its list in `specs`.
 pub struct Catalog {
     pub cars: Vec<ItemKey>,
     pub bodies: Vec<ItemKey>,
+    pub frames: Vec<ItemKey>,
     pub engines: Vec<ItemKey>,
+    pub seats: Vec<ItemKey>,
     pub wheels: Vec<ItemKey>,
-    pub bench: BlockKey,
+    pub lift: BlockKey,
+    pub lift_item: ItemKey,
 }
 
 static CATALOG: OnceLock<Catalog> = OnceLock::new();
@@ -28,10 +33,19 @@ pub fn catalog() -> Option<&'static Catalog> {
 
 pub fn register(r: &mut dyn Registrar) {
     let mut item = |path: String| r.item_key(&format!("{ID}:{path}"));
+    let lift_item = item("car_lift".to_owned());
     let cars = BODIES.iter().map(|b| item(b.id.to_owned())).collect();
     let bodies = BODIES
         .iter()
         .map(|b| item(format!("{}_body", b.id)))
+        .collect();
+    let frames = BODIES
+        .iter()
+        .map(|b| item(format!("{}_frame", b.id)))
+        .collect();
+    let seats = SEATS
+        .iter()
+        .map(|s| item(format!("{}_seat", s.id)))
         .collect();
     let engines = ENGINES
         .iter()
@@ -41,13 +55,16 @@ pub fn register(r: &mut dyn Registrar) {
         .iter()
         .map(|w| item(format!("{}_wheels", w.id)))
         .collect();
-    let bench = r.block_key(&format!("{ID}:garage_bench"));
+    let lift = r.block_key(&format!("{ID}:car_lift"));
     let _ = CATALOG.set(Catalog {
         cars,
         bodies,
+        frames,
         engines,
+        seats,
         wheels,
-        bench,
+        lift,
+        lift_item,
     });
 }
 
@@ -86,17 +103,23 @@ pub fn build_of(stack: &ItemStack) -> Option<Build> {
         Some(Tag::String(id)) => id.to_string_lossy().to_string(),
         _ => String::new(),
     };
-    Some(Build::named(BODIES[body].id, &word(ENGINE), &word(TYRES)))
+    Some(Build::named(
+        BODIES[body].id,
+        &word(ENGINE),
+        &word(SEAT),
+        &word(TYRES),
+    ))
 }
 
 fn write(stack: &mut ItemStack, build: Build) {
     let mut ours = Compound::default();
     ours.insert(ENGINE.into(), Tag::String(build.engine().id.into()));
+    ours.insert(SEAT.into(), Tag::String(build.seat().id.into()));
     ours.insert(TYRES.into(), Tag::String(build.wheels().id.into()));
     let mut data = stack.get(&CustomData).unwrap_or_default();
     data.insert(ID.into(), Tag::Compound(ours));
     if let Err(e) = stack.set(&CustomData, data) {
-        eprintln!("motorworks: a car lost its parts: {e:?}");
+        log::error!("motorworks: a car lost its parts: {e:?}");
     }
 }
 
@@ -108,8 +131,26 @@ pub fn car(build: Build) -> Option<ItemStack> {
     Some(stack)
 }
 
-/// The same car, name and all, with other parts.
-pub fn refitted(mut stack: ItemStack, build: Build) -> ItemStack {
-    write(&mut stack, build);
-    stack
+/// The part of a car that an item is.
+pub fn piece_of(item: ItemKey) -> Option<Piece> {
+    let c = catalog()?;
+    let find = |all: &[ItemKey]| all.iter().position(|i| *i == item).map(|n| n as u8);
+    find(&c.frames)
+        .map(Piece::Frame)
+        .or_else(|| find(&c.engines).map(Piece::Engine))
+        .or_else(|| find(&c.seats).map(Piece::Seat))
+        .or_else(|| find(&c.wheels).map(Piece::Wheel))
+        .or_else(|| find(&c.bodies).map(Piece::Body))
+}
+
+pub fn item_of(piece: Piece) -> Option<ItemKey> {
+    let c = catalog()?;
+    let (all, n) = match piece {
+        Piece::Frame(n) => (&c.frames, n),
+        Piece::Engine(n) => (&c.engines, n),
+        Piece::Seat(n) => (&c.seats, n),
+        Piece::Wheel(n) => (&c.wheels, n),
+        Piece::Body(n) => (&c.bodies, n),
+    };
+    all.get(usize::from(n)).copied()
 }

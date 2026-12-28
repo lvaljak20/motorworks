@@ -1,8 +1,0 @@
-{
-  "loader": "motorworks:mesh",
-  "car": "f1_car",
-  "textures": {
-    "materials": "motorworks:item/car_materials",
-    "particle": "motorworks:item/car_materials"
-  }
-}

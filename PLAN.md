@@ -18,15 +18,15 @@
 ## Steps
 
 1. **F1 test car.** Done: size and speed are decided.
-2. **Several cars, and the Garage Bench** that builds them from a body, an engine and wheels. Built, to be tried.
+2. **The Car Lift**: a skeleton on which an engine, a seat, wheels and a body are put. Built, to be tried.
 3. VW Beetle, Jaguar E-Type and Land Rover, with paint from dyes.
 4. Passengers, and cars seen by other players.
 5. The other cars, about three at a time.
-6. Extras such as a roof rack, and recorded engine sounds.
+6. Extras such as a roof rack.
 
 ## How cars are put together
 
-`src/specs.rs` lists the bodies, engines and wheels, and works out from them how a car drives. A new car is one entry there, one model in `tools/models` and one line in `tools/generate.py`. A car keeps the names of its parts as an item, as a parked car and while it is driven.
+`src/specs.rs` lists the bodies, engines, seats and wheels, and works out from them how a car drives. A new car is one entry there, one model in `tools/models` and one line in `tools/generate.py`. A car keeps the names of its parts as an item, as a parked car and while it is driven.
 
 ## How a car works
 

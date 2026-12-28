@@ -1,115 +1,216 @@
-"""Shapes that a car is made of. A unit is a pixel, 16 to a metre of the real car. +x is the car's left,
-+y up and +z forward; the ground is at y = 0."""
+"""Shapes that cars are made of, painted pixel by pixel like the game's own textures.
+
+A unit is a pixel, 16 to a metre of the real car. +x is the car's left, +y up and +z forward; the
+ground is at y = 0. Each face gets its own piece of the texture, a pixel to a unit."""
 
 import math
-import random
 
 import numpy as np
 
-COLUMNS, TILE = 16, 64
-SIZE = (COLUMNS * TILE, 8 * TILE)
-# How bright a face is painted: from below, from the ends, the sides, from above.
-SHADES = (0.58, 0.80, 0.96, 1.16)
-MATERIALS = {
-    "green": ((26, 78, 48), 0.05),
-    "yellow": ((232, 190, 44), 0.04),
-    "white": ((232, 230, 222), 0.03),
-    "black": ((34, 34, 38), 0.10),
-    "tyre": ((44, 43, 46), 0.13),
-    "tread": ((54, 53, 55), 0.20),
-    "alloy": ((160, 164, 168), 0.08),
-    "engine": ((118, 122, 128), 0.14),
-    "dark_metal": ((72, 75, 82), 0.12),
-    "chrome": ((206, 210, 214), 0.05),
-    "exhaust": ((150, 138, 122), 0.12),
-    "inside": ((60, 62, 66), 0.10),
-    "seat": ((96, 52, 38), 0.10),
-    "hole": ((16, 16, 19), 0.05),
-    "screen": ((158, 190, 202), 0.04),
-    "red": ((168, 44, 36), 0.05),
+# Dark to light: the shadow line, the darker and usual tones, the lighter one and the bright edge.
+PAINTS = {
+    "green": ("0d3322", "16482f", "1b5839", "236a46", "3f9468"),
+    "yellow": ("a8720c", "d89a14", "f0b822", "fcd04a", "ffe98a"),
+    "white": ("a9a79c", "d2d0c6", "e8e6dd", "f5f4ee", "ffffff"),
+    "black": ("131316", "1f1f24", "28282e", "34343b", "4b4b55"),
+    "rubber": ("141416", "202023", "2a2a2e", "333338", "45454c"),
+    "steel": ("4a4f57", "6c727b", "868d96", "a1a8b0", "ccd2d8"),
+    "iron": ("2b2e34", "3e424a", "4e535c", "60666f", "7f868f"),
+    "chrome": ("757c85", "a4abb3", "c6ccd2", "e2e6ea", "ffffff"),
+    "pipe": ("6d5a48", "96806a", "b39c84", "cbb7a0", "e8dac8"),
+    "leather": ("3a1a10", "5a2b1b", "6f3724", "85452e", "a86044"),
+    "red": ("6a1511", "96231c", "b52f26", "cf4437", "ee7464"),
+    "blue": ("16305e", "214684", "2c5ba4", "3d73c4", "77a6ea"),
+    "wood": ("4a3018", "6b4826", "805a32", "966d40", "b98d5c"),
+    "hole": ("050506", "09090b", "0d0d10", "121216", "1a1a20"),
+    "copper": ("7a3f24", "a35a38", "c06f49", "d58860", "f0b08c"),
 }
-ORDER = list(MATERIALS)
+PAINTS = {k: [tuple(int(c[i : i + 2], 16) for i in (0, 2, 4)) for c in v] for k, v in PAINTS.items()}
 
 
-def texture():
-    from PIL import Image
+def grain(p, seed=0):
+    """A number from 0 to 1 for a place, the same each time."""
+    n = np.floor(np.asarray(p, float) * 1.0 + 0.001).astype(int)
+    h = (n[0] * 73856093) ^ (n[1] * 19349663) ^ (n[2] * 83492791) ^ (seed * 2654435)
+    h = (h ^ (h >> 13)) * 1274126177 & 0xFFFFFFFF
+    return ((h ^ (h >> 16)) & 0xFFFF) / 65535
 
-    out = np.zeros((SIZE[1], SIZE[0], 4), np.uint8)
-    for m, (colour, grain) in enumerate(MATERIALS.values()):
-        rng = np.random.default_rng(m + 7)
-        noise = 1 + rng.uniform(-grain, grain, (TILE, TILE, 1))
-        for s, shade in enumerate(SHADES):
-            n = m * len(SHADES) + s
-            x, y = n % COLUMNS * TILE, n // COLUMNS * TILE
-            out[y : y + TILE, x : x + TILE, :3] = np.clip(np.array(colour) * shade * noise, 0, 255)
-            out[y : y + TILE, x : x + TILE, 3] = 255
-    return Image.fromarray(out)
+
+def paint(name, rough=0.22):
+    """The usual look of a material: patches of three tones, a bright upper and a dark lower edge."""
+    tones = PAINTS[name]
+
+    def pick(p, edge):
+        if edge == "high":
+            return tones[4]
+        if edge == "low":
+            return tones[0]
+        if edge == "side":
+            return tones[1]
+        patch, dot = grain(np.asarray(p) / 3.0, 1), grain(p, 2)
+        v = 0.6 * patch + 0.4 * dot
+        return tones[1] if v < rough else tones[3] if v > 1 - rough else tones[2]
+
+    return pick
+
+
+GLASS = "glass"
+
+
+class Atlas:
+    """A texture that faces take their pieces from. Pieces that look the same are shared."""
+
+    def __init__(self, width=256):
+        self.width, self.rows, self.known, self.height = width, [], {}, 1
+        self.pixels = np.zeros((1024, width, 4), np.uint8)
+
+    def add(self, piece):
+        key = (piece.shape, piece.tobytes())
+        if key in self.known:
+            return self.known[key]
+        h, w = piece.shape[0] + 2, piece.shape[1] + 2
+        for row in self.rows:
+            if row[1] >= h and row[1] <= h + 2 and row[2] + w <= self.width:
+                break
+        else:
+            row = [self.height, h, 1]
+            self.rows.append(row)
+            self.height += h
+        y, x = row[0], row[2]
+        row[2] += w
+        # A border of the same pixels keeps neighbours from showing at the edges.
+        self.pixels[y : y + h, x : x + w] = np.pad(piece, ((1, 1), (1, 1), (0, 0)), "edge")
+        self.known[key] = (x + 1, y + 1)
+        return self.known[key]
+
+    def size(self):
+        tall = 16
+        while tall < self.height:
+            tall *= 2
+        return self.width, tall
+
+    def image(self):
+        from PIL import Image
+
+        return Image.fromarray(self.pixels[: self.size()[1]])
 
 
 class Part:
-    def __init__(self, name, at=(0, 0, 0)):
-        self.name, self.at, self.faces = name, at, []
+    def __init__(self, atlas, name, at=(0, 0, 0)):
+        self.atlas, self.name, self.at, self.faces = atlas, name, at, []
+        self.grow = (1, 1, 1)
 
-    def face(self, corners, material, out):
-        """Four corners round a face that looks the way of `out`."""
+    def face(self, corners, look, out, edges=True, both=False):
+        """Four corners round a face that looks the way of `out`. `look` is a material's name or a
+        function of the place and the edge that gives a colour, or None for a hole."""
         c = np.array(corners, float)
         n = np.cross(c[2] - c[0], c[3] - c[1])
         long = np.linalg.norm(n)
-        if long < 1e-9:
+        if long < 1e-6:
             return
         n /= long
         if np.dot(n, out) < 0:
             c, n = c[::-1], -n
-        shade = 3 if n[1] > 0.55 else 0 if n[1] < -0.55 else 1 if abs(n[2]) > 0.7 else 2
-        self.faces.append((c, uv(c, n, ORDER.index(material) * len(SHADES) + shade), n))
+        look = paint(look) if isinstance(look, str) else look
+        wide = max(np.linalg.norm(c[1] - c[0]), np.linalg.norm(c[2] - c[3]))
+        tall = max(np.linalg.norm(c[3] - c[0]), np.linalg.norm(c[2] - c[1]))
+        w, h = max(1, round(wide)), max(1, round(tall))
+        # The light comes from above and a little from the front, as on the game's blocks.
+        light = 0.80 + 0.22 * n[1] + 0.05 * n[2] - (0.07 * abs(n[0]) if abs(n[1]) < 0.5 else 0)
+        piece = np.zeros((h, w, 4), np.uint8)
+        high, low = c[:, 1].max(), c[:, 1].min()
+        flat = abs(n[1]) > 0.75
+        for j in range(h):
+            for i in range(w):
+                u, v = (i + 0.5) / w, (j + 0.5) / h
+                p = (c[0] * (1 - u) + c[1] * u) * (1 - v) + (c[3] * (1 - u) + c[2] * u) * v
+                edge = None
+                if edges and min(w, h) >= 2:
+                    rim_i, rim_j = i in (0, w - 1) and w > 2, j in (0, h - 1) and h > 2
+                    if flat:
+                        edge = "high" if (rim_i or rim_j) and n[1] > 0 else None
+                    else:
+                        step = max(0.75, 0.55 * (high - low) / max(1, h if abs(c[3][1] - c[0][1]) > abs(c[1][1] - c[0][1]) else w))
+                        if high - low >= 2.0 and p[1] > high - step:
+                            edge = "high"
+                        elif high - low >= 3.0 and p[1] < low + step:
+                            edge = "low"
+                        elif edges != "long" and (rim_i or rim_j):
+                            edge = "side"
+                colour = look(p, edge)
+                if colour is not None:
+                    piece[j, i, :3] = np.clip(np.array(colour[:3]) * min(light * 1.04, 1.06), 0, 255)
+                    piece[j, i, 3] = 255
+        x, y = self.atlas.add(piece)
+        uv = np.array([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], float)
+        # A hair inside, so that no other pixel is taken at the rim.
+        mid = uv.mean(0)
+        uv = mid + (uv - mid) * (1 - 0.02 / np.maximum((w, h), 1))
+        self.faces.append((c, uv, n))
+        if both:
+            self.faces.append((c[::-1], uv[::-1], -n))
 
-    def solid(self, corners, material, skip="", ends=None):
-        """A block with eight corners: the four at the back, round, and the four in front of them."""
-        back, front = corners[:4], corners[4:]
-        mid = np.mean(corners, axis=0)
+    def solid(self, corners, look, skip="", looks=None, edges=True):
+        """A block with eight corners: four at the back, round from the lower right, and four in front.
+        Its sides are named b, f, then d(own), l(eft), u(p), r(ight)."""
+        back, front = [np.array(v, float) for v in corners[:4]], [np.array(v, float) for v in corners[4:]]
+        mid = np.mean(back + front, axis=0)
         sides = [[back[i], back[(i + 1) % 4], front[(i + 1) % 4], front[i]] for i in range(4)]
-        for name, f in zip("bfwxyz", [back, front, *sides]):
+        for name, f in zip("bfdlur", [back, front, *sides]):
             if name not in skip:
-                self.face(f, ends if ends and name in "bf" else material, np.mean(f, axis=0) - mid)
+                self.face(f, (looks or {}).get(name, look), np.mean(f, axis=0) - mid, edges)
 
-    def box(self, low, high, material, **more):
+    def box(self, low, high, look, **more):
         (a, b, c), (d, e, f) = low, high
         ring = [(a, b), (d, b), (d, e), (a, e)]
-        self.solid([(*p, c) for p in ring] + [(*p, f) for p in ring], material, **more)
+        self.solid([(*p, c) for p in ring] + [(*p, f) for p in ring], look, **more)
 
-    def rod(self, a, b, r, material, sides=4):
-        """A bar from one place to another."""
+    def beam(self, a, b, r, look, tall=None):
+        """A square bar from one place to another."""
+        a, b = np.array(a, float), np.array(b, float)
+        way = (b - a) / np.linalg.norm(b - a)
+        side = np.cross((0, 1, 0) if abs(way[1]) < 0.95 else (0, 0, 1), way)
+        side /= np.linalg.norm(side)
+        up = np.cross(way, side) * (tall or r)
+        side = side * r
+        ring = [-side - up, side - up, side + up, -side + up]
+        self.solid([a + v for v in ring] + [b + v for v in ring], look, edges=False)
+
+    def tube(self, a, b, r, look, sides=8, ends=None, r2=None):
         a, b = np.array(a, float), np.array(b, float)
         way = (b - a) / np.linalg.norm(b - a)
         side = np.cross(way, (0, 1, 0) if abs(way[1]) < 0.9 else (1, 0, 0))
         side /= np.linalg.norm(side)
         up = np.cross(side, way)
-        turns = [(i + 0.5) * math.tau / sides for i in range(sides)]
-        ring = [(side * math.cos(t) + up * math.sin(t)) * r for t in turns]
+        ring = [side * math.cos(t) + up * math.sin(t) for t in ((i + 0.5) * math.tau / sides for i in range(sides))]
+        r2 = r if r2 is None else r2
         for p, q in zip(ring, ring[1:] + ring[:1]):
-            self.face([a + p, a + q, b + q, b + p], material, p + q)
-        for end, out in ((a, -way), (b, way)):
+            self.face([a + p * r, a + q * r, b + q * r2, b + p * r2], look, p + q, False)
+        for end, out, k in ((a, -way, r), (b, way, r2)):
             for i in range(1, sides - 1, 2):
                 last = ring[(i + 2) % sides]
-                self.face([end + ring[0], end + ring[i], end + ring[i + 1], end + last], material, out)
+                self.face([end + ring[0] * k, end + ring[i] * k, end + ring[i + 1] * k, end + last * k], ends or look, out, False)
 
-    def ring(self, x0, x1, outer, inner, material, out, sides=12):
-        """A flat or dished ring about the x axis, from (x0, outer) to (x1, inner)."""
-        for i in range(sides):
-            t, u = i * math.tau / sides, (i + 1) * math.tau / sides
-            at = lambda x, r, t: (x, r * math.cos(t), r * math.sin(t))
-            mid = np.array((0, math.cos((t + u) / 2), math.sin((t + u) / 2)))
-            way = mid if out == "round" else -mid if out == "in" else np.array((out, 0, 0))
-            self.face([at(x0, outer, t), at(x0, outer, u), at(x1, inner, u), at(x1, inner, t)], material, way)
+    def loft(self, sections, look, skip=()):
+        """A skin over sections of the same number of points, each a list of places round the car."""
+        for one, two in zip(sections, sections[1:]):
+            mid = np.mean(np.array(list(one) + list(two)), axis=0)
+            for i in range(len(one)):
+                if i in skip:
+                    continue
+                j = (i + 1) % len(one)
+                f = [one[i], one[j], two[j], two[i]]
+                self.face(f, look, np.mean(f, axis=0) - mid, False)
 
 
-def uv(c, n, tile):
-    """A pixel to a unit, from where the face lies on the car."""
-    axis = int(np.argmax(np.abs(n)))
-    flat = c[:, [i for i in (2, 0, 1) if i != axis]]
-    low, wide = flat.min(0), np.ptp(flat, axis=0)
-    room = np.maximum(TILE - 2 - np.ceil(wide), 1)
-    start = 1 + np.mod(np.floor(low), room) + (low - np.floor(low))
-    p = np.clip(flat - low + start, 0.05, TILE - 0.05)
-    corner = np.array((tile % COLUMNS, tile // COLUMNS)) * TILE
-    return (p + corner) / np.array(SIZE)
+def picture(rows, middle, right, up, palette):
+    """Looks up a small picture, given as rows of letters, at a place. None beside it."""
+    middle, right, up = (np.array(v, float) for v in (middle, right, up))
+    tall, wide = len(rows), len(rows[0])
+
+    def at(p):
+        d = np.asarray(p, float) - middle
+        i, j = math.floor(np.dot(d, right) + wide / 2), math.floor(tall / 2 - np.dot(d, up))
+        return palette.get(rows[j][i]) if 0 <= i < wide and 0 <= j < tall else None
+
+    return at

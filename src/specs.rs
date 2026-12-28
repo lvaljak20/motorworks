@@ -1,5 +1,5 @@
-//! The cars and the parts they are built from. No game code here. A car is a body with an engine and
-//! a set of wheels, and how it drives comes from all three.
+//! The cars and the parts they are built from. No game code here. A car is a body with an engine, a
+//! seat and a set of wheels, and how it drives comes from all of them.
 
 /// How large a car is beside the real one.
 pub const SCALE: f32 = 1.2;
@@ -19,6 +19,7 @@ pub struct Body {
     pub wheelbase: f64,
     /// The engines and wheels that fit, by id. The first ones are in a car that says nothing else.
     pub engines: &'static [&'static str],
+    pub seats: &'static [&'static str],
     pub wheels: &'static [&'static str],
     /// Where the driver's hips are, up and forward, in the car's pixels.
     pub seat: [f32; 2],
@@ -34,6 +35,12 @@ pub struct Engine {
     pub top: f64,
 }
 
+pub struct Seat {
+    pub id: &'static str,
+    /// In tonnes, with what holds it.
+    pub weight: f64,
+}
+
 pub struct Wheels {
     pub id: &'static str,
     /// The sideways pull they stand.
@@ -41,6 +48,9 @@ pub struct Wheels {
     /// The part of the top speed they allow on each `Ground`.
     pub on: [f64; 3],
 }
+
+/// The most grip there is.
+pub const BEST_GRIP: f64 = 0.050;
 
 /// What is under a car.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,9 +68,10 @@ pub static BODIES: [Body; 1] = [Body {
     mesh: include_bytes!("meshes/f1_car.bin"),
     top: 20.0,
     shows: 288.0,
-    weight: 0.5,
+    weight: 0.48,
     wheelbase: 2.4,
     engines: &["racing", "large", "medium", "small"],
+    seats: &["racing", "leather", "simple"],
     wheels: &["racing", "road", "offroad"],
     seat: [5.2, -2.4],
     bounds: [1.6, 0.95],
@@ -89,6 +100,21 @@ pub static ENGINES: [Engine; 4] = [
     },
 ];
 
+pub static SEATS: [Seat; 3] = [
+    Seat {
+        id: "racing",
+        weight: 0.02,
+    },
+    Seat {
+        id: "leather",
+        weight: 0.07,
+    },
+    Seat {
+        id: "simple",
+        weight: 0.04,
+    },
+];
+
 pub static WHEELS: [Wheels; 3] = [
     Wheels {
         id: "road",
@@ -102,16 +128,17 @@ pub static WHEELS: [Wheels; 3] = [
     },
     Wheels {
         id: "racing",
-        grip: 0.050,
+        grip: BEST_GRIP,
         on: [1.0, 0.60, 0.40],
     },
 ];
 
-/// Which body, engine and wheels a car has, by their places in the lists above.
+/// Which body, engine, seat and wheels a car has, by their places in the lists above.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Build {
     pub body: u8,
     pub engine: u8,
+    pub seat: u8,
     pub wheels: u8,
 }
 
@@ -137,6 +164,10 @@ pub fn engine_named(id: &str) -> Option<u8> {
     place(&ENGINES, id, |e| e.id)
 }
 
+pub fn seat_named(id: &str) -> Option<u8> {
+    place(&SEATS, id, |s| s.id)
+}
+
 pub fn wheels_named(id: &str) -> Option<u8> {
     place(&WHEELS, id, |w| w.id)
 }
@@ -153,29 +184,33 @@ impl Build {
         Self {
             body,
             engine: engine_named(b.engines[0]).unwrap_or(0),
+            seat: seat_named(b.seats[0]).unwrap_or(0),
             wheels: wheels_named(b.wheels[0]).unwrap_or(0),
         }
     }
 
     /// The build with these numbers, if there are such parts and they fit.
-    pub fn checked(body: u8, engine: u8, wheels: u8) -> Option<Self> {
+    pub fn checked(body: u8, engine: u8, seat: u8, wheels: u8) -> Option<Self> {
         let b = BODIES.get(usize::from(body))?;
         let e = ENGINES.get(usize::from(engine))?;
+        let s = SEATS.get(usize::from(seat))?;
         let w = WHEELS.get(usize::from(wheels))?;
-        let fits = b.engines.contains(&e.id) && b.wheels.contains(&w.id);
+        let fits = b.engines.contains(&e.id) && b.seats.contains(&s.id) && b.wheels.contains(&w.id);
         fits.then_some(Self {
             body,
             engine,
+            seat,
             wheels,
         })
     }
 
     /// The build with these names. What is missing or does not fit is the body's own.
-    pub fn named(body: &str, engine: &str, wheels: &str) -> Self {
+    pub fn named(body: &str, engine: &str, seat: &str, wheels: &str) -> Self {
         let usual = Self::usual(body_named(body).unwrap_or(0));
         let engine = engine_named(engine).unwrap_or(usual.engine);
+        let seat = seat_named(seat).unwrap_or(usual.seat);
         let wheels = wheels_named(wheels).unwrap_or(usual.wheels);
-        Self::checked(usual.body, engine, wheels).unwrap_or(usual)
+        Self::checked(usual.body, engine, seat, wheels).unwrap_or(usual)
     }
 
     pub fn body(&self) -> &'static Body {
@@ -186,8 +221,17 @@ impl Build {
         &ENGINES[usize::from(self.engine)]
     }
 
+    pub fn seat(&self) -> &'static Seat {
+        &SEATS[usize::from(self.seat)]
+    }
+
     pub fn wheels(&self) -> &'static Wheels {
         &WHEELS[usize::from(self.wheels)]
+    }
+
+    /// In tonnes.
+    pub fn weight(&self) -> f64 {
+        self.body().weight + self.seat().weight
     }
 
     pub fn handling(&self) -> Handling {
@@ -195,7 +239,7 @@ impl Build {
         Handling {
             top: engine.top.min(body.top) / 20.0,
             // The root keeps the lightest and the heaviest cars from being worlds apart.
-            pull: engine.pull / body.weight.sqrt(),
+            pull: engine.pull / self.weight().sqrt(),
             grip: wheels.grip,
             on: wheels.on,
             wheelbase: body.wheelbase,
@@ -225,6 +269,7 @@ mod tests {
                 "{}",
                 b.id
             );
+            assert!(b.seats.iter().all(|s| seat_named(s).is_some()), "{}", b.id);
             assert!(b.top <= 20.0, "{}", b.id);
         }
     }
@@ -232,20 +277,25 @@ mod tests {
     #[test]
     fn a_build_is_found_by_its_names_and_mended_when_they_are_wrong() {
         let usual = Build::usual(0);
-        assert_eq!(Build::named("f1_car", "", "nonsense"), usual);
-        assert_eq!(Build::named("no such car", "racing", "racing"), usual);
-        let slow = Build::named("f1_car", "small", "offroad");
+        assert_eq!(Build::named("f1_car", "", "sofa", "nonsense"), usual);
+        assert_eq!(
+            Build::named("no such car", "racing", "racing", "racing"),
+            usual
+        );
+        let slow = Build::named("f1_car", "small", "leather", "offroad");
         assert_eq!((slow.engine().id, slow.wheels().id), ("small", "offroad"));
-        assert!(Build::checked(0, 99, 0).is_none() && Build::checked(99, 0, 0).is_none());
+        assert!(Build::checked(0, 99, 0, 0).is_none() && Build::checked(99, 0, 0, 0).is_none());
     }
 
     #[test]
     fn better_parts_drive_better() {
-        let with = |engine, wheels| Build::named("f1_car", engine, wheels).handling();
+        let with = |engine, wheels| Build::named("f1_car", engine, "racing", wheels).handling();
         let (small, racing) = (with("small", "road"), with("racing", "road"));
         assert!(small.top < racing.top && small.pull < racing.pull);
         assert!(with("small", "racing").grip > small.grip);
         assert!(with("small", "offroad").on[2] > small.on[2]);
+        let heavy = Build::named("f1_car", "racing", "leather", "racing").handling();
+        assert!(heavy.pull < Build::usual(0).handling().pull);
         assert!((Build::usual(0).shown(1.0) - 288.0).abs() < 1e-9);
     }
 }

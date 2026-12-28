@@ -8,12 +8,15 @@ Cars for [Horizon](https://playhorizon.dev), the Rust rewrite of Minecraft: Java
 
 ## Building a car
 
-Craft a **Garage Bench**, a body, an engine and a set of wheels. Use the bench, choose the parts that you carry and press **Build**. The bench shows what the car can do before you build it. To change a car later, hold it and use the bench: the old parts come back.
+Put a **Car Lift** on the ground and right-click it with a car's skeleton. Then click on an engine, a seat, four wheels and the body, in any order: each part appears on the skeleton. With everything on, click with an empty hand and the car comes down, ready to drive.
+
+To change a car, drive it onto the lift, get out and click the lift with an empty hand. Click with another part to swap it, or sneak and click with an empty hand to take the last part off. The old parts come back to you.
 
 | Part | Choices | What it changes |
 |---|---|---|
 | Body | F1 (1967) | Weight and the highest speed that any engine gives |
 | Engine | Small, medium, large, racing | Speed: 11, 15, 18 or 20 blocks a second, and how soon the car is there |
+| Seat | Racing, leather, simple | Weight |
 | Wheels | Road, off-road, racing | Grip, and the speed on grass and sand |
 
 ## Driving
@@ -34,7 +37,8 @@ Roads (stone, concrete, paths) allow full speed. How much of it is left on grass
 You need [Rust](https://rustup.rs) and Horizon's mod tool, as for [Trenchline](https://github.com/lvaljak20/trenchline#building).
 
 ```text
-python tools/generate.py      the car's mesh, textures and item files
+python tools/generate.py      the cars' meshes, textures and item files
+python tools/sounds.py        the lift's sounds
 cargo test
 python tools/build.py         target/horizon-mod/motorworks.hmod
 ```

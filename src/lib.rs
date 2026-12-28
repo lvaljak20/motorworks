@@ -1,16 +1,20 @@
 //! Motorworks: cars for Horizon. This file connects the mod to the game. `drive` has the rules of
 //! driving and `specs` the cars and their parts, `car` is the server's side and `client` drives and draws.
-//! `garage` is the bench that builds cars, and `screen` what the player sees of it.
+//! `lift` has the rules of the lift that cars are built on, and `garage` connects them to its block.
+//! `show` draws the cars and `engine` makes their sound.
 
 mod car;
 mod client;
 mod drive;
+mod engine;
 mod garage;
 mod items;
+mod lift;
 mod models;
 mod net;
-mod screen;
+mod show;
 mod specs;
+mod tips;
 
 use mod_api::{
     self, AttackEntityEvent, BakeModelLoaderEvent, CameraDistanceEvent, CameraPoseEvent,
@@ -18,8 +22,7 @@ use mod_api::{
     GuiRenderPostEvent, Hooks, HostSide, InteractionKeyMappingTriggeredEvent, InteractionResult,
     ItemTooltipEvent, MovementInputEvent, PlayerLoggedOutEvent, PlayerTickPreEvent,
     RegisterModelLoadersEvent, Registrar, RegistrationContext, RenderFirstPersonBodyEvent,
-    RenderFramePreEvent, RenderHandEvent, RenderPlayerPreEvent, ScreenKeyPressedPreEvent,
-    ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent, ServerHost, ServerStoppingEvent,
+    RenderFramePreEvent, RenderHandEvent, RenderPlayerPreEvent, ServerHost, ServerStoppingEvent,
     ServerTickEvent, ServerTickPhase, SetPlayerPoseEvent,
 };
 
@@ -57,18 +60,27 @@ impl Hooks for Mod {
         host: HostSide,
         event: &mut EntityInteractEvent<'_>,
     ) -> Option<InteractionResult> {
-        if event.kind != car::CAR {
+        let raised = event.kind == garage::RAISED;
+        if event.kind != car::CAR && !raised {
             return None;
         }
         if let HostSide::Server(host) = host {
             let player = host.players().acting_player()?;
             let car = host.entity(event.entity as u32)?;
-            car::used(host, player, car);
+            if raised {
+                garage::used(host, player, car, event.hand);
+            } else {
+                car::used(host, player, car);
+            }
         }
         Some(InteractionResult::Success)
     }
 
     fn attack_entity(&self, host: &mut dyn ServerHost, event: &mut AttackEntityEvent<'_>) -> Flow {
+        if event.kind == garage::RAISED {
+            event.cancelled = true;
+            return Flow::Cancel;
+        }
         if event.kind != car::CAR {
             return Flow::Continue;
         }
@@ -110,7 +122,6 @@ impl Hooks for Mod {
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
         client::tick(host);
-        screen::tick(host);
     }
 
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
@@ -165,40 +176,7 @@ impl Hooks for Mod {
     }
 
     fn item_tooltip(&self, _: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
-        screen::tooltip(event.stack, event.lines);
-    }
-
-    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
-        if host.mod_screen() == Some(ID) {
-            screen::draw(host, event);
-        }
-    }
-
-    fn screen_mouse_button_pressed_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenMouseButtonPressedPreEvent<'_>,
-    ) -> Flow {
-        if host.mod_screen() != Some(ID) {
-            return Flow::Continue;
-        }
-        screen::click(event.screen.mouse, event.button);
-        event.cancelled = true;
-        Flow::Cancel
-    }
-
-    /// The inventory key closes the screen, as it does a vanilla one's.
-    fn screen_key_pressed_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenKeyPressedPreEvent<'_>,
-    ) -> Flow {
-        if host.mod_screen() == Some(ID) && screen::closes(host, event.key) {
-            screen::ask_close();
-            event.cancelled = true;
-            return Flow::Cancel;
-        }
-        Flow::Continue
+        tips::tooltip(event.stack, event.lines);
     }
 
     fn gui_render_post(&self, host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {

@@ -3,6 +3,7 @@
 //! on the player, whose client moves it (`client`).
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use mod_api::{
@@ -15,7 +16,7 @@ use mod_api::{
 
 use crate::net::Drive;
 use crate::specs::{Build, SCALE};
-use crate::{ID, items};
+use crate::{ID, garage, items};
 
 /// The entity's id.
 pub const CAR: &str = "motorworks:car";
@@ -23,7 +24,8 @@ pub const CAR: &str = "motorworks:car";
 const BOX: [f64; 2] = [2.2, 1.1];
 /// Marks the displays that show cars, and how near they are to the cars they show.
 const SHOWS: &str = "motorworks.car";
-/// Begins the display's tag that says which car it is: `motorworks.build.f1_car.racing.racing`.
+/// Begins the display's tag that says which car it is: `motorworks.build.f1_car.racing.racing.leather`, the
+/// body, engine, wheels and seat.
 const BUILT: &str = "motorworks.build.";
 const TOGETHER: f64 = 0.4;
 
@@ -42,6 +44,7 @@ impl Driven {
         build: Build {
             body: 0,
             engine: 0,
+            seat: 0,
             wheels: 0,
         },
         yaw: 0.0,
@@ -67,6 +70,7 @@ fn encode(d: &Driven) -> Result<Compound, AttachmentError> {
     for (name, id) in [
         ("body", b.body().id),
         ("engine", b.engine().id),
+        ("seat", b.seat().id),
         ("wheels", b.wheels().id),
     ] {
         out.insert(name.into(), Tag::String(id.into()));
@@ -93,7 +97,12 @@ fn decode(data: &Compound) -> Result<Driven, AttachmentError> {
     };
     Ok(Driven {
         on: byte("on")? != 0,
-        build: Build::named(&word("body"), &word("engine"), &word("wheels")),
+        build: Build::named(
+            &word("body"),
+            &word("engine"),
+            &word("seat"),
+            &word("wheels"),
+        ),
         yaw: float("yaw")?,
         steer: float("steer")?,
         speed: float("speed")?,
@@ -102,10 +111,14 @@ fn decode(data: &Compound) -> Result<Driven, AttachmentError> {
 
 struct Keys {
     display: EntityTypeKey,
+    car: EntityTypeKey,
+    raised: EntityTypeKey,
     air: mod_api::BlockKey,
 }
 
 static KEYS: OnceLock<Keys> = OnceLock::new();
+
+static CLOCK: AtomicU32 = AtomicU32::new(0);
 
 /// Who was in a car a tick ago.
 static IN: Mutex<Option<HashSet<u128>>> = Mutex::new(None);
@@ -113,6 +126,14 @@ static IN: Mutex<Option<HashSet<u128>>> = Mutex::new(None);
 /// Never held while the game is called, as the game may call the mod back.
 fn inside() -> MutexGuard<'static, Option<HashSet<u128>>> {
     IN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn is_car(host: &dyn Host, e: EntityRef) -> bool {
+    KEYS.get().is_some_and(|k| e.kind(host) == Some(k.car))
+}
+
+pub fn is_raised(host: &dyn Host, e: EntityRef) -> bool {
+    KEYS.get().is_some_and(|k| e.kind(host) == Some(k.raised))
 }
 
 /// The car this one is in, on either side.
@@ -147,13 +168,20 @@ impl ItemPart for Item {
             let left = event.stack.clone().shrink(1);
             let _ = LivingRef::new(player.entity()).set_hand_item(host, event.hand, left);
         }
-        let sound = "minecraft:block.iron_door.close";
+        let sound = "motorworks:car.door";
         level.play_sound(host, sound, event.hit.point, SoundSource::Players, 0.7, 0.8);
         Some(InteractionResult::Success)
     }
 }
 
-fn stand(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32, build: Build) -> bool {
+/// Puts a car on the ground.
+pub fn stand(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    at: [f64; 3],
+    yaw: f32,
+    build: Build,
+) -> bool {
     let mut spawn = EntitySpawn::new(SpawnBody::General);
     spawn.rotation = Some([yaw, 0.0]);
     if level.spawn_entity(host, CAR, at, &spawn).is_none() {
@@ -171,6 +199,14 @@ fn show(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32, buil
         Tag::String(format!("{ID}:{}", build.body().id).as_str().into()),
     );
     item.insert("count".into(), Tag::Int(1));
+    // The item's model takes the parts it shows from here.
+    let parts = [build.engine().id, build.wheels().id, build.seat().id];
+    let parts = parts.map(|id| Tag::String(id.into()));
+    let mut model = Compound::default();
+    model.insert("strings".into(), Tag::List(parts.into()));
+    let mut components = Compound::default();
+    components.insert("minecraft:custom_model_data".into(), Tag::Compound(model));
+    item.insert("components".into(), Tag::Compound(components));
     let mut laid = Compound::default();
     // The game gives every shown item half a turn, which is taken back here.
     laid.insert("left_rotation".into(), floats(&[0.0, 1.0, 0.0, 0.0]));
@@ -184,7 +220,8 @@ fn show(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32, buil
     data.insert("view_range".into(), Tag::Float(2.0f32.to_bits()));
     data.insert("Rotation".into(), floats(&[yaw, 0.0]));
     let (body, engine, wheels) = (build.body().id, build.engine().id, build.wheels().id);
-    let built = format!("{BUILT}{body}.{engine}.{wheels}");
+    let seat = build.seat().id;
+    let built = format!("{BUILT}{body}.{engine}.{wheels}.{seat}");
     let tags = [SHOWS, &built].map(|t| Tag::String(t.into()));
     data.insert("Tags".into(), Tag::List(tags.into()));
     let dimension = level.dimension_id();
@@ -192,7 +229,7 @@ fn show(host: &mut dyn ServerHost, level: LevelRef, at: [f64; 3], yaw: f32, buil
         .summon(dimension, "minecraft:item_display", at, data)
         .is_none()
     {
-        eprintln!("motorworks: the car at {at:?} is not seen");
+        log::error!("motorworks: the car at {at:?} is not seen");
     }
 }
 
@@ -204,11 +241,12 @@ fn built(tags: &[String]) -> Build {
         .unwrap_or_default()
         .split('.');
     let mut next = || ids.next().unwrap_or_default();
-    Build::named(next(), next(), next())
+    let (body, engine, wheels, seat) = (next(), next(), next(), next());
+    Build::named(body, engine, seat, wheels)
 }
 
 /// Takes a car off the ground, with what shows it. None when someone was faster.
-fn clear(
+pub fn clear(
     host: &mut dyn ServerHost,
     level: LevelRef,
     car: EntityRef,
@@ -259,13 +297,13 @@ pub fn used(host: &mut dyn ServerHost, player: PlayerRef, car: EntityRef) {
         ..Driven::NOT
     };
     if let Err(e) = DRIVES.set(host, Holder::Player(me), driven) {
-        eprintln!("motorworks: could not get in: {e:?}");
+        log::error!("motorworks: could not get in: {e:?}");
         stand(host, level, at, yaw, build);
         return;
     }
     free_hand(host, player);
     let _ = player.entity().teleport_to(host, at, Some([yaw, 0.0]));
-    let sound = "minecraft:item.armor.equip_leather";
+    let sound = "motorworks:car.door";
     level.play_sound(host, sound, at, SoundSource::Players, 1.0, 0.8);
 }
 
@@ -336,7 +374,11 @@ fn nudge(host: &mut dyn ServerHost, player: PlayerRef, drives: bool) {
 }
 
 pub fn tick(host: &mut dyn ServerHost) {
+    let second = CLOCK.fetch_add(1, Ordering::Relaxed) % 20 == 0;
     for player in host.players().server_players() {
+        if second {
+            garage::sweep(host, player);
+        }
         let id = player.uuid();
         let Some(car) = of(host, id) else {
             if let Some(all) = inside().as_mut() {
@@ -377,7 +419,7 @@ fn get_out(host: &mut dyn ServerHost, player: PlayerRef, car: Driven) {
     if let Some(beside) = beside(host, level, at, car) {
         let _ = player.entity().teleport_to(host, beside, None);
     }
-    let sound = "minecraft:item.armor.unequip_wolf";
+    let sound = "motorworks:car.door";
     level.play_sound(host, sound, at, SoundSource::Players, 1.0, 0.8);
 }
 
@@ -423,13 +465,15 @@ pub fn register(r: &mut dyn Registrar) {
         )
         .and_then(|()| r.set_general_entity_pickable("car", true));
     if let Err(e) = made {
-        eprintln!("motorworks: no cars: {e:?}");
+        log::error!("motorworks: no cars: {e:?}");
     }
     for item in items::catalog().iter().flat_map(|c| &c.cars) {
         r.item_part(*item, Item);
     }
     let _ = KEYS.set(Keys {
         display: r.entity_type_key("minecraft:item_display"),
+        car: r.entity_type_key(CAR),
+        raised: r.entity_type_key(garage::RAISED),
         air: r.block_key("minecraft:air"),
     });
 }
@@ -442,7 +486,7 @@ mod tests {
     fn a_driven_car_is_saved_and_read_back() {
         let car = Driven {
             on: true,
-            build: Build::named("f1_car", "small", "offroad"),
+            build: Build::named("f1_car", "small", "leather", "offroad"),
             yaw: 271.5,
             steer: -0.5,
             speed: 1.25,
@@ -453,8 +497,12 @@ mod tests {
 
     #[test]
     fn a_parked_car_is_told_by_its_tags() {
-        let tags = [SHOWS, "motorworks.build.f1_car.small.offroad"].map(str::to_owned);
-        assert_eq!(built(&tags), Build::named("f1_car", "small", "offroad"));
+        let tags = [SHOWS, "motorworks.build.f1_car.small.offroad.leather"].map(str::to_owned);
+        let car = Build::named("f1_car", "small", "leather", "offroad");
+        assert_eq!(built(&tags), car);
+        // One from before there were seats.
+        let old = [SHOWS, "motorworks.build.f1_car.small.offroad"].map(str::to_owned);
+        assert_eq!(built(&old).wheels, car.wheels);
         assert_eq!(built(&tags[..1]), Build::usual(0));
     }
 }
