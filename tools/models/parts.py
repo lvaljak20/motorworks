@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from shape import PAINTS, Atlas, Part, paint
+from shape import PAINTS, Atlas, Part, coat, paint
 
 ATLAS = Atlas()
 
@@ -82,6 +82,18 @@ def engine(name):
         for s in (1, -1):
             p.beam((s * 6.7, 3.5, -long + 1), (s * 5.2, 4.2, -20), 0.75, "pipe")
             p.tube((s * 5.2, 4.2, -20), (s * 5.2, 4.4, -23), 1.0, "chrome", ends="hole")
+    elif name == "diesel":
+        # Twelve cylinders, low and long, with one manifold a side.
+        long = vee(p, 6, "green", False)
+        for s in (1, -1):
+            p.beam((s * 6.7, 3.5, -long + 1), (s * 6.2, 4.4, -long - 5), 0.85, "pipe")
+            p.box((min(s * 3.6, s * 5.2), 8.8, -long + 1.6), (max(s * 3.6, s * 5.2), 9.8, -1.6), "copper")
+    elif name == "aero":
+        # Twelve cylinders under two black covers, and the round case of its blower behind.
+        long = vee(p, 6, "black", False)
+        p.tube((0, 4.6, -long), (0, 4.6, -long - 2.4), 3.0, "steel", ends="iron", r2=2.4)
+        for s in (1, -1):
+            p.beam((s * 2.0, 9.4, -long + 1.4), (s * 2.0, 9.4, -1.4), 0.35, "copper")
     else:
         long = vee(p, 4, "black", True)
         for s in (1, -1):
@@ -162,6 +174,79 @@ def rim(kind):
     return at
 
 
+def army(p):
+    """A pressed steel wheel, sunk into a tyre with deep blocks. Real shapes, not a picture."""
+    n = 14
+    ring = [(math.cos(t), math.sin(t)) for t in ((i + 0.5) * math.tau / n for i in range(n))]
+    k = 1 / math.cos(math.pi / n)
+    rubber, olive = coat("tyre"), coat("olive")
+
+    def band(x0, r0, x1, r1, look, out):
+        for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1]):
+            q = [(x0, a * r0 * k, b * r0 * k), (x0, c * r0 * k, d * r0 * k), (x1, c * r1 * k, d * r1 * k), (x1, a * r1 * k, b * r1 * k)]
+            p.face(q, look, (out[0], (a + c) / 2 * out[1], (b + d) / 2 * out[1]), False)
+
+    def disc(x, r, look, s):
+        pts = [np.array((x, a * r * k, b * r * k)) for a, b in ring]
+        for i in range(n // 2 - 1):
+            p.face([pts[-i - 1], pts[i], pts[i + 1], pts[-i - 2]], look, (s, 0, 0), False)
+
+    def holes(q, spot):
+        r, turn = math.hypot(q[1], q[2]), math.atan2(q[2], q[1])
+        t = PAINTS["olive"]
+        if r > 2.9:
+            return t[3]
+        cell = abs((turn / math.tau * 8) % 1 - 0.5)
+        if 1.75 < r < 2.5 and cell < 0.27:
+            return PAINTS["gun"][0]
+        return t[1] if 1.45 < r < 1.75 else t[2]
+
+    holes.spot = True
+    band(-1.55, 5.7, 1.55, 5.7, rubber, (0, 1))
+    for s in (1, -1):
+        band(s * 1.55, 5.7, s * HALF, 5.0, rubber, (s, 0.8))
+        band(s * HALF, 5.0, s * HALF, 3.7, rubber, (s, 0))
+        band(s * HALF, 3.7, s * 1.65, 3.5, olive, (s, -0.6))
+        band(s * 1.65, 3.5, s * 1.1, 3.1, olive, (s, -0.8))
+        disc(s * 1.1, 3.1, holes, s)
+        band(s * 1.1, 1.35, s * 1.7, 1.15, olive, (0, 1))
+        disc(s * 1.7, 1.15, olive, s)
+        for i in range(5):
+            t = (i + 0.2) * math.tau / 5
+            y, z = 0.75 * math.cos(t), 0.75 * math.sin(t)
+            p.box((min(s * 1.7, s * 1.95), y - 0.18, z - 0.18), (max(s * 1.7, s * 1.95), y + 0.18, z + 0.18), "steel")
+    for i in range(n):
+        for s in (1, -1):
+            t = (i + (0.5 if s > 0 else 1.0)) * math.tau / n
+            m, f = np.array((0, math.cos(t), math.sin(t))), np.array((0, -math.sin(t), math.cos(t)))
+            x = sorted((s * 0.15, s * 1.75))
+            q = [m * 5.5 - f * 0.75, m * 5.5 + f * 0.75, m * 6.0 + f * 0.6, m * 6.0 - f * 0.6]
+            p.solid([v + (x[0], 0, 0) for v in q] + [v + (x[1], 0, 0) for v in q], coat("tyre"))
+    return p
+
+
+def rolled(p):
+    """A length of track, rolled up. On a tank its own parts are drawn instead."""
+    p.fine = 2
+    r, turn = 5.6, 0.0
+    for i in range(24):
+        t, half = math.radians(turn), 1.12
+        up, along = np.array((0, math.cos(t), math.sin(t))), np.array((0, -math.sin(t), math.cos(t)))
+        side = np.array((1.0, 0, 0))
+
+        def shoe(w, a, b, l, look):
+            ring = [(-w, a), (w, a), (w, b), (-w, b)]
+            p.solid([side * x + up * (r + y) - along * l for x, y in ring] + [side * x + up * (r + y) + along * l for x, y in ring], look, edges=False)
+
+        shoe(3.4, -0.4, 0.15, half, coat("iron", rim=False))
+        shoe(3.1, 0.15, 0.5, 0.36, "iron")
+        if i % 2:
+            shoe(0.4, -1.3, -0.4, 0.4, "steel")
+        turn += math.degrees(2.3 / r)
+        r -= 0.105
+    return p
+
+
 def tread(kind):
     rubber = PAINTS["rubber"]
 
@@ -178,6 +263,11 @@ def tread(kind):
 
 def wheel(kind, sides=12):
     p = Part(ATLAS, f"{kind}_wheels")
+    if kind == "army":
+        p.fine = 2
+        return army(p)
+    if kind == "tank":
+        return rolled(p)
     ring = [(math.cos(t), math.sin(t)) for t in ((i + 0.5) * math.tau / sides for i in range(sides))]
     k = RADIUS / math.cos(math.pi / sides)
     for (a, b), (c, d) in zip(ring, ring[1:] + ring[:1]):
@@ -212,7 +302,19 @@ def wheel(kind, sides=12):
     return p
 
 
-ENGINES, SEATS, WHEELS = ("small", "medium", "large", "racing"), ("racing", "leather", "simple"), ("road", "offroad", "racing")
+def wrench():
+    """An open spanner that lies on its side, for its picture only."""
+    p = Part(ATLAS, "wrench")
+    p.box((-0.5, -1.0, -4.5), (0.5, 1.0, 4.5), "steel")
+    for z in (1, -1):
+        p.box((-0.7, -1.6, min(z * 4.5, z * 6.0)), (0.7, 1.6, max(z * 4.5, z * 6.0)), "chrome")
+        for y in (1, -1):
+            p.box((-0.7, min(y * 1.0, y * 2.3), min(z * 5.6, z * 8.0)), (0.7, max(y * 1.0, y * 2.3), max(z * 5.6, z * 8.0)), "chrome")
+    return p
+
+
+ENGINES, SEATS = ("small", "medium", "large", "racing", "diesel", "aero"), ("racing", "leather", "simple")
+WHEELS = ("road", "offroad", "racing", "army", "tank")
 
 
 def everything():

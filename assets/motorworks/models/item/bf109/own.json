@@ -1,0 +1,9 @@
+{
+  "loader": "motorworks:mesh",
+  "car": "bf109",
+  "textures": {
+    "materials": "motorworks:item/bf109_mesh",
+    "particle": "motorworks:item/bf109_mesh",
+    "glass": "motorworks:item/glass"
+  }
+}

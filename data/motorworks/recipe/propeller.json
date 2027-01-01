@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " P ",
+    " I ",
+    "P P"
+  ],
+  "key": {
+    "P": "minecraft:oak_planks",
+    "I": "minecraft:iron_block"
+  },
+  "result": {
+    "id": "motorworks:propeller",
+    "count": 1
+  }
+}

@@ -79,9 +79,62 @@ def door():
     return put(0.4, (0, 1, thud(0.3, 85, 21)), (0.012, 0.35, clink(0.2, STEEL, 40, 22)), (0.06, 0.3, clink(0.1, SMALL, 70, 23)))
 
 
+def horn():
+    """Two squeezes of a rubber bulb: a reed that buzzes in a brass trumpet."""
+    def honk(n):
+        t = seconds(n)
+        f = 236 * (1 + 0.05 * np.minimum(t / 0.04, 1) - 0.09 * np.maximum(t - n * 0.6, 0) / n)
+        turn = np.cumsum(f) / RATE
+        x = np.tanh(2.6 * np.sin(2 * np.pi * turn) + 1.3 * np.sin(4 * np.pi * turn + 0.6) + 0.7 * np.sin(6 * np.pi * turn))
+        x = sosfilt(butter(2, (320, 2600), "bandpass", fs=RATE, output="sos"), x) + 0.05 * noise(n, 600, 5000, 5)
+        return x * np.minimum(t / 0.018, 1) * np.clip((n - t) / 0.07, 0, 1)
+
+    return put(0.62, (0.0, 0.8, honk(0.16)), (0.23, 1.0, honk(0.36)))
+
+
+def fire():
+    """A crack, a deep thump that rolls away, and the case that falls on the floor."""
+    t = seconds(2.2)
+    crack = noise(2.2, 900, 9000, 31) * np.exp(-t * 42)
+    thump = np.sin(2 * np.pi * np.cumsum(34 + 95 * np.exp(-t * 26)) / RATE) * np.exp(-t * 5.5)
+    roar = noise(2.2, 40, 520, 32) * np.exp(-t * 6.5)
+    echo = noise(2.2, 60, 340, 33) * np.clip(t / 0.18, 0, 1) * np.exp(-t * 2.6)
+    boom = np.tanh(1.9 * (1.1 * crack + 1.5 * thump + 2.6 * roar)) + 0.9 * echo
+    return put(2.2, (0, 1, boom), (1.15, 0.10, clink(0.5, [(1240, 0.5), (2210, 0.4), (3480, 0.3)], 9, 34, 0.3)), (1.32, 0.05, clink(0.4, [(1310, 0.5), (2350, 0.4)], 12, 35, 0.2)))
+
+
+def bounce():
+    """Steel that rings, and a shot that whirrs off."""
+    t = seconds(1.1)
+    f = 2300 * np.exp(-t * 1.5) * (1 + 0.03 * np.sin(2 * np.pi * 31 * t))
+    whirr = np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.clip(t / 0.03, 0, 1) * np.exp(-t * 4.5) * (0.6 + 0.4 * np.sin(2 * np.pi * 31 * t))
+    ring = clink(1.1, [(410, 0.7), (930, 0.6), (1710, 0.4), (2890, 0.25)], 8, 41, 1.2)
+    return put(1.1, (0, 1.0, ring), (0.02, 0.35, whirr))
+
+
+def mg():
+    t = seconds(0.32)
+    crack = noise(0.32, 700, 8500, 51) * np.exp(-t * 75)
+    body = np.sin(2 * np.pi * np.cumsum(90 + 140 * np.exp(-t * 60)) / RATE) * np.exp(-t * 34)
+    tail = noise(0.32, 150, 1400, 52) * np.exp(-t * 17)
+    return np.tanh(1.7 * (1.6 * crack + 0.9 * body + 0.8 * tail))
+
+
+def cannon():
+    """Shorter than the gun of a tank and deeper than a machine gun."""
+    t = seconds(0.6)
+    crack = noise(0.6, 500, 7000, 61) * np.exp(-t * 55)
+    body = np.sin(2 * np.pi * np.cumsum(58 + 120 * np.exp(-t * 45)) / RATE) * np.exp(-t * 16)
+    tail = noise(0.6, 80, 800, 62) * np.exp(-t * 9)
+    return np.tanh(1.8 * (1.2 * crack + 1.4 * body + 1.1 * tail))
+
+
 SOUNDS = {
+    "gun/cannon": (cannon, 0.85),
     "lift/bolt_1": (lambda: bolt(1), 0.7), "lift/bolt_2": (lambda: bolt(101), 0.7), "lift/unbolt": (lambda: unbolt(7), 0.65),
     "lift/raise": (lambda: hydraulic(True), 0.6), "lift/lower": (lambda: hydraulic(False), 0.6), "car/door": (door, 0.8),
+    "car/horn": (horn, 0.75),
+    "gun/fire": (fire, 0.95), "gun/bounce": (bounce, 0.7), "gun/mg": (mg, 0.75),
 }
 
 

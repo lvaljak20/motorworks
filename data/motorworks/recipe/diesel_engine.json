@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PBP",
+    "PFP",
+    "BCB"
+  ],
+  "key": {
+    "B": "minecraft:iron_block",
+    "P": "minecraft:piston",
+    "F": "minecraft:blast_furnace",
+    "C": "minecraft:copper_block"
+  },
+  "result": {
+    "id": "motorworks:diesel_engine",
+    "count": 1
+  }
+}

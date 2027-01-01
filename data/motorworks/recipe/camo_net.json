@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SLS",
+    "LSL",
+    "SLS"
+  ],
+  "key": {
+    "S": "minecraft:string",
+    "L": "minecraft:oak_leaves"
+  },
+  "result": {
+    "id": "motorworks:camo_net",
+    "count": 1
+  }
+}

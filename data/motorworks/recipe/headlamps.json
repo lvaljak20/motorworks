@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "G G",
+    "IRI",
+    " C "
+  ],
+  "key": {
+    "G": "minecraft:glowstone",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "C": "minecraft:copper_ingot"
+  },
+  "result": {
+    "id": "motorworks:headlamps",
+    "count": 1
+  }
+}

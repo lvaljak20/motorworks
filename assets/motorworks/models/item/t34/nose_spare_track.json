@@ -1,0 +1,8 @@
+{
+  "loader": "motorworks:mesh",
+  "addon": "t34.nose.spare_track",
+  "textures": {
+    "materials": "motorworks:item/addons_mesh",
+    "particle": "motorworks:item/addons_mesh"
+  }
+}

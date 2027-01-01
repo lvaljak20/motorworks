@@ -29,5 +29,35 @@
     "sounds": [
       "motorworks:car/door"
     ]
+  },
+  "car.horn": {
+    "subtitle": "subtitles.motorworks.car.horn",
+    "sounds": [
+      "motorworks:car/horn"
+    ]
+  },
+  "gun.fire": {
+    "subtitle": "subtitles.motorworks.gun.fire",
+    "sounds": [
+      "motorworks:gun/fire"
+    ]
+  },
+  "gun.bounce": {
+    "subtitle": "subtitles.motorworks.gun.bounce",
+    "sounds": [
+      "motorworks:gun/bounce"
+    ]
+  },
+  "gun.mg": {
+    "subtitle": "subtitles.motorworks.gun.mg",
+    "sounds": [
+      "motorworks:gun/mg"
+    ]
+  },
+  "gun.cannon": {
+    "subtitle": "subtitles.motorworks.gun.cannon",
+    "sounds": [
+      "motorworks:gun/cannon"
+    ]
   }
 }

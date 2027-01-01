@@ -27,9 +27,18 @@ pub struct Part {
 pub static SHARED: LazyLock<Vec<Part>> =
     LazyLock::new(|| read(include_bytes!("meshes/parts.bin")).unwrap_or_default());
 
+/// What is put on afterwards, each named by its car, its place and itself.
+pub static ADDONS: LazyLock<Vec<Part>> =
+    LazyLock::new(|| read(include_bytes!("meshes/addons.bin")).unwrap_or_default());
+
 pub fn shared(name: &str) -> Option<&'static Part> {
     SHARED.iter().find(|p| p.name == name)
 }
+
+/// Two pictures of glass, 64 pixels to a side: as it is seen from outside and, fainter, from inside.
+pub static GLASS: &[u8] = include_bytes!("meshes/glass.bin");
+/// The part of a car that is glass.
+pub const PANES: &str = "glass";
 
 /// The places for wheels, in the order they are put on.
 pub const AXLES: [&str; 4] = ["front_left", "rear_right", "front_right", "rear_left"];
@@ -43,6 +52,35 @@ pub static CARS: LazyLock<Vec<Vec<Part>>> = LazyLock::new(|| {
         .map(|b| read(b.mesh).unwrap_or_default())
         .collect()
 });
+
+/// The middles of a car's wheels, in the order of `AXLES`, each with its radius, in pixels.
+pub fn wheels(body: u8) -> [([f64; 3], f64); 4] {
+    let car = CARS.get(usize::from(body));
+    AXLES.map(|name| {
+        let mount = car.and_then(|all| all.iter().find(|p| p.name == name));
+        mount.map_or(([0.0; 3], 0.0), |m| {
+            (m.at.map(f64::from), f64::from(m.grow[1]) * 6.0)
+        })
+    })
+}
+
+/// Which of the four wheels a part of a plane stands for, in the order of `AXLES`.
+pub fn fitting(name: &str) -> Option<usize> {
+    match name {
+        "wing_left" | "aileron_left" | "flap_left" => Some(0),
+        "prop" => Some(1),
+        "wing_right" | "aileron_right" | "flap_right" => Some(2),
+        "leg_left" | "leg_right" => Some(3),
+        _ => None,
+    }
+}
+
+/// How far forward the middle of a car's engine is, in pixels.
+pub fn engine_at(body: u8) -> f64 {
+    let car = CARS.get(usize::from(body));
+    let mount = car.and_then(|all| all.iter().find(|p| p.name == "engine"));
+    mount.map_or(0.0, |m| f64::from(m.at[2]) - 6.0)
+}
 
 /// Reads what `tools/generate.py` writes. None if the file is cut short.
 fn read(bytes: &[u8]) -> Option<Vec<Part>> {
@@ -74,7 +112,7 @@ impl Bytes<'_> {
     }
 
     fn length(&mut self) -> Option<f32> {
-        Some(f32::from(i16::from_le_bytes(self.take()?)) / 500.0)
+        Some(f32::from(i16::from_le_bytes(self.take()?)) / 250.0)
     }
 
     fn name(&mut self) -> Option<String> {
@@ -111,13 +149,55 @@ pub fn quads(config: &Tag) -> Vec<ModelLoaderQuad> {
         },
         _ => None,
     };
+    if let Some(name) = word("addon") {
+        let mut parts: Vec<_> = ADDONS.iter().filter(|p| p.name == name).collect();
+        parts.extend(under(&name));
+        return parts.into_iter().flat_map(|p| placed(p, p)).collect();
+    }
     let car = word("car").and_then(|id| specs::body_named(&id));
     let Some(car) = car.and_then(|n| CARS.get(usize::from(n))) else {
         return Vec::new();
     };
+    let body = word("car").and_then(|id| specs::body_named(&id));
+    let body = body.map(|n| &BODIES[usize::from(n)]);
+    if let (Some(way), Some(gun)) = (word("turret"), body.and_then(|b| b.gun.as_ref())) {
+        let way: f32 = way.parse().unwrap_or(0.0);
+        let turn = way / f32::from(crate::gun::WAYS) * std::f32::consts::TAU;
+        let parts = car.iter().filter(|p| TURNS.contains(&p.name.as_str()));
+        return parts
+            .flat_map(|p| {
+                let off = std::array::from_fn(|i| p.at[i] - gun.turret[i]);
+                let at = gun.on_turret(turn, off).map(|v| v as f32);
+                turned(p, at, [1.0; 3], [0.0, turn])
+            })
+            .collect();
+    }
     let Some(part) = word("part") else {
-        return car.iter().flat_map(|p| placed(p, p)).collect();
+        // A turret without a gun does not turn, and is where the rest of the body is.
+        let turns = body.is_some_and(|b| b.gun.is_some());
+        let apart = |p: &Part| {
+            crate::tracks::GEAR.contains(&p.name.as_str())
+                || fitting(&p.name).is_some()
+                || (turns && TURNS.contains(&p.name.as_str()))
+        };
+        let own = car.iter().filter(|p| !apart(p));
+        return own.flat_map(|p| placed(p, p)).collect();
     };
+    if part == "plane_wheels" {
+        let own = car.iter().filter(|p| fitting(&p.name).is_some());
+        return own.flat_map(|p| placed(p, p)).collect();
+    }
+    if let (true, Some(tracks)) = (
+        part.ends_with("_wheels"),
+        body.and_then(|b| b.tracks.as_ref()),
+    ) {
+        let sides = [1.0, -1.0].map(|left| tracks.side(left, &[0.0; crate::tracks::MOST], 0.0));
+        let all = sides.into_iter().flatten();
+        return all
+            .filter_map(|q| Some((car.iter().find(|p| p.name == q.name)?, q)))
+            .flat_map(|(p, q)| turned(p, q.at, [1.0; 3], [q.turn, 0.0]))
+            .collect();
+    }
     let Some(part) = shared(&part) else {
         return Vec::new();
     };
@@ -132,20 +212,45 @@ pub fn quads(config: &Tag) -> Vec<ModelLoaderQuad> {
     mounts.flat_map(|m| placed(part, m)).collect()
 }
 
-fn placed<'a>(part: &'a Part, at: &'a Part) -> impl Iterator<Item = ModelLoaderQuad> + 'a {
-    let (sin, cos) = if at.name == "steering" {
-        TILT.sin_cos()
-    } else {
-        (0.0, 1.0)
+/// What an add-on stands on, if it needs more than the car: `f1_car.deck.rack`.
+pub fn under(name: &str) -> Option<&'static Part> {
+    let (place, _) = name.rsplit_once('.')?;
+    let has = |p: &&Part| {
+        let more = p.name.strip_prefix(place);
+        matches!(more, Some(".rack" | ".fork"))
     };
+    ADDONS.iter().find(has)
+}
+
+/// The parts of a car that turn with its turret.
+pub const TURNS: [&str; 3] = ["turret", "gun", "barrel"];
+
+fn placed(part: &Part, at: &Part) -> impl Iterator<Item = ModelLoaderQuad> {
+    let tilt = if at.name == "steering" { TILT } else { 0.0 };
+    turned(part, at.at, at.grow, [tilt, 0.0])
+}
+
+/// A part in a place, turned about x and then about y.
+fn turned(
+    part: &Part,
+    at: [f32; 3],
+    grow: [f32; 3],
+    [tilt, turn]: [f32; 2],
+) -> impl Iterator<Item = ModelLoaderQuad> {
+    let ((sin, cos), (s, c)) = (tilt.sin_cos(), turn.sin_cos());
     part.faces.iter().map(move |f| ModelLoaderQuad {
-        positions: f.corners.map(|c| {
-            let [x, y, z]: [f32; 3] = std::array::from_fn(|i| c[i] * at.grow[i]);
-            let c = [x, y * cos - z * sin, y * sin + z * cos];
-            std::array::from_fn(|i| (c[i] + at.at[i]) / 16.0 + 0.5)
+        positions: f.corners.map(|p| {
+            let [x, y, z]: [f32; 3] = std::array::from_fn(|i| p[i] * grow[i]);
+            let [y, z] = [y * cos - z * sin, y * sin + z * cos];
+            let p = [x * c + z * s, y, z * c - x * s];
+            std::array::from_fn(|i| (p[i] + at[i]) / 16.0 + 0.5)
         }),
         uvs: f.uv,
-        texture: "materials".into(),
+        texture: if part.name == PANES {
+            PANES.into()
+        } else {
+            "materials".into()
+        },
         cull: None,
         tint_index: -1,
         shade: false,
@@ -167,13 +272,25 @@ mod tests {
                 "engine",
                 "seat",
                 "body",
-                "steering",
                 "front_left",
                 "front_right",
                 "rear_left",
                 "rear_right",
             ] {
                 assert!(names.contains(&name), "{name}");
+            }
+            // A car is steered by a wheel, and a tank has what its tracks and its turret are made of.
+            let tank = names.contains(&"link");
+            let plane = names.contains(&"prop");
+            assert!(tank || plane || names.contains(&"steering"));
+            let fittings = names.iter().filter(|n| fitting(n).is_some()).count();
+            assert_eq!(fittings, if plane { 9 } else { 0 });
+            for name in TURNS[1..]
+                .iter()
+                .chain(&crate::tracks::GEAR)
+                .chain(&["ball"])
+            {
+                assert_eq!(names.contains(name), tank, "{name}");
             }
         }
     }
@@ -183,7 +300,7 @@ mod tests {
         use crate::specs::{ENGINES, SEATS, WHEELS};
         let names = ENGINES.iter().map(|e| format!("{}_engine", e.id));
         let names = names.chain(SEATS.iter().map(|s| format!("{}_seat", s.id)));
-        for name in names.chain(WHEELS.iter().map(|w| format!("{}_wheels", w.id))) {
+        for name in names.chain(WHEELS[..5].iter().map(|w| format!("{}_wheels", w.id))) {
             assert!(shared(&name).is_some_and(|p| !p.faces.is_empty()), "{name}");
         }
     }

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GBC",
+    "BBB",
+    "BRB"
+  ],
+  "key": {
+    "G": "minecraft:green_dye",
+    "B": "minecraft:iron_block",
+    "C": "minecraft:copper_block",
+    "R": "minecraft:red_dye"
+  },
+  "result": {
+    "id": "motorworks:t34_body",
+    "count": 1
+  }
+}

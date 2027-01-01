@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IGI",
+    "GLG",
+    " R "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:glass",
+    "L": "minecraft:glowstone",
+    "R": "minecraft:redstone_block"
+  },
+  "result": {
+    "id": "motorworks:searchlight",
+    "count": 1
+  }
+}

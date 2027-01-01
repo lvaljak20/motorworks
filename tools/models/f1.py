@@ -6,7 +6,7 @@ comes with the bodywork and turns."""
 import numpy as np
 
 from models import parts
-from shape import PAINTS, Atlas, Part, paint, picture
+from shape import PAINTS, Atlas, Panes, Part, paint, picture
 
 ATLAS = Atlas()
 
@@ -108,15 +108,21 @@ def frame():
     return p
 
 
-def glass(p, edge):
-    """Clear, with a bright rim and two streaks, as the game's own glass."""
-    rim = PAINTS["chrome"]
-    if edge == "high":
-        return rim[4]
-    if edge in ("side", "low"):
-        return (176, 214, 226)
-    streak = (p[0] + p[1] * 1.0) % 5
-    return (226, 244, 248) if streak < 1.0 and 11.9 < p[1] < 14 else None
+def rim_of(f):
+    """Only the bright rim of a pane. What is in it is in `glass`."""
+    return lambda p, edge: PAINTS["chrome"][4] if edge == "high" else (176, 214, 226) if edge in ("side", "low") else None
+
+
+SCREEN = [(-6.2, 2.6), (-3.8, 7.4), (3.8, 7.4), (6.2, 2.6)]
+
+
+def glass():
+    """The panes of the windscreen."""
+    p = Panes()
+    for i, ((x, z), (u, v)) in enumerate(zip(SCREEN, SCREEN[1:])):
+        f = [(x, 11.0, z), (u, 11.0, v), (u * 0.92, 15.4, v - 2.0), (x * 0.92, 15.4, z - 2.0)]
+        p.pane(f, [(i / 3, 1), ((i + 1) / 3, 1), ((i + 1) / 3, 0), (i / 3, 0)])
+    return p
 
 
 def body():
@@ -152,10 +158,9 @@ def body():
            lambda q, e: big(q) or dials[0](q) or dials[1](q) or black(q, e) if q[1] > 6.4 else PAINTS["hole"][1], (0, 0, -1))
     p.box((-4.2, 11.4, 6.6), (4.2, 12.2, 8.0), "leather")
     # The windscreen, bent round the driver.
-    line = [(-6.2, 2.6), (-3.8, 7.4), (3.8, 7.4), (6.2, 2.6)]
-    for (x, z), (u, v) in zip(line, line[1:]):
+    for (x, z), (u, v) in zip(SCREEN, SCREEN[1:]):
         f = [(x, 11.0, z), (u, 11.0, v), (u * 0.92, 15.4, v - 2.0), (x * 0.92, 15.4, z - 2.0)]
-        p.face(f, glass, ((x + u) / 2, 0, 1.5), both=True)
+        p.face(f, rim_of(f), ((x + u) / 2, 0, 1.5), both=True)
     for s in (1, -1):
         p.beam((s * 6.6, 10.6, 5.0), (s * 8.6, 13.0, 5.2), 0.3, "chrome")
         p.box((s * 8.9 - 1.6, 12.4, 4.8), (s * 8.9 + 1.6, 14.6, 6.0), "green", looks={"b": "chrome"})
@@ -194,8 +199,12 @@ def mounts():
     return out
 
 
+def bodywork():
+    return [body(), steering(), glass()]
+
+
 def own():
-    return [frame(), body(), steering(), *mounts()]
+    return [frame(), *bodywork(), *mounts()]
 
 
 def on_mount(part, mount):

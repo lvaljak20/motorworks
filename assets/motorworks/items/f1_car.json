@@ -11,8 +11,22 @@
           "type": "minecraft:composite",
           "models": [
             {
-              "type": "minecraft:model",
-              "model": "motorworks:item/f1_car/own"
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 3,
+              "cases": [
+                {
+                  "when": "wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/own_wreck"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/f1_car/own"
+              }
             },
             {
               "type": "minecraft:select",
@@ -46,6 +60,20 @@
                     "type": "minecraft:model",
                     "model": "motorworks:item/f1_car/racing_engine"
                   }
+                },
+                {
+                  "when": "diesel",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/diesel_engine"
+                  }
+                },
+                {
+                  "when": "aero",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/aero_engine"
+                  }
                 }
               ],
               "fallback": {
@@ -77,6 +105,13 @@
                   "model": {
                     "type": "minecraft:model",
                     "model": "motorworks:item/f1_car/racing_wheels"
+                  }
+                },
+                {
+                  "when": "army",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/army_wheels"
                   }
                 }
               ],
@@ -115,6 +150,95 @@
               "fallback": {
                 "type": "minecraft:model",
                 "model": "motorworks:item/f1_car/racing_seat"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 4,
+              "cases": [
+                {
+                  "when": "lamps.headlamps",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/lamps_headlamps"
+                  }
+                },
+                {
+                  "when": "lamps.headlamps_lit",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/lamps_headlamps_lit"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 5,
+              "cases": [
+                {
+                  "when": "nose.ram",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/nose_ram"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 6,
+              "cases": [
+                {
+                  "when": "deck.jerrycans",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/deck_jerrycans"
+                  }
+                },
+                {
+                  "when": "deck.tool_box",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/deck_tool_box"
+                  }
+                },
+                {
+                  "when": "deck.spare_wheel",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/deck_spare_wheel"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 7,
+              "cases": [
+                {
+                  "when": "horn.horn",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/f1_car/horn_horn"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
               }
             }
           ]

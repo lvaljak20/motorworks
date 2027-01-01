@@ -1,0 +1,19 @@
+{
+  "template": "minecraft:glass",
+  "properties": {
+    "hardness": 0.0,
+    "explosion_resistance": 0.0,
+    "light": 15,
+    "occludes": false,
+    "replaceable": true,
+    "random_ticks": true,
+    "render_shape": "INVISIBLE",
+    "push_reaction": "POPPED"
+  },
+  "shapes": {
+    "default": []
+  },
+  "collision_shapes": {
+    "default": []
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "KLK",
+    "LIL",
+    "KLK"
+  ],
+  "key": {
+    "K": "minecraft:dried_kelp_block",
+    "L": "minecraft:leather",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "motorworks:spare_wheel",
+    "count": 1
+  }
+}

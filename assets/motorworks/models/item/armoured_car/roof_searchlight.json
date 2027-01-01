@@ -1,0 +1,8 @@
+{
+  "loader": "motorworks:mesh",
+  "addon": "armoured_car.roof.searchlight",
+  "textures": {
+    "materials": "motorworks:item/addons_mesh",
+    "particle": "motorworks:item/addons_mesh"
+  }
+}

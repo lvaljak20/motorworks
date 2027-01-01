@@ -16,15 +16,17 @@ def render(parts, yaw, pitch, wide=900, tall=460, zoom=12.0, middle=(0, 7, 0)):
     turn = np.array([[math.cos(a), 0, -math.sin(a)], [0, 1, 0], [math.sin(a), 0, math.cos(a)]])
     tilt = np.array([[1, 0, 0], [0, math.cos(b), -math.sin(b)], [0, math.sin(b), math.cos(b)]])
     m = tilt @ turn
-    for part in parts:
+    # Glass goes last, as what is behind it is seen.
+    for part in sorted(parts, key=lambda p: p.name == "glass"):
         grow = np.array(part.grow)
+        pixels = part.atlas.pack()  # Before the faces are read, as it moves them.
         for c, uv, n in part.faces:
-            if (m @ n)[2] <= 0:
+            if (m @ n)[2] <= 0 and part.name != "glass":
                 continue
             v = (c * grow + np.array(part.at) - middle) @ m.T
             xy = v[:, :2] * (zoom, -zoom) + (wide / 2, tall / 2)
             for t in ((0, 1, 2), (0, 2, 3)):
-                triangle(pic, depth, xy[list(t)], v[list(t), 2], uv[list(t)], part.atlas.pixels)
+                triangle(pic, depth, xy[list(t)], v[list(t), 2], uv[list(t)], pixels)
     return Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8))
 
 
@@ -47,8 +49,10 @@ def triangle(pic, depth, p, z, uv, tex):
     px = np.clip(at.astype(int), 0, (tex.shape[1] - 1, tex.shape[0] - 1))
     got = tex[px[..., 1], px[..., 0]]
     on = (u >= -1e-6) & (v >= -1e-6) & (w >= -1e-6) & (far > depth[box]) & (got[..., 3] > 0)
-    pic[box][on] = got[..., :3][on]
-    depth[box][on] = far[on]
+    much = got[..., 3:][on] / 255.0
+    pic[box][on] = pic[box][on] * (1 - much) + got[..., :3][on] * much
+    solid = on & (got[..., 3] == 255)
+    depth[box][solid] = far[solid]
 
 
 def sheet(sets, path):

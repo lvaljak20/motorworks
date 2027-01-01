@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GBG",
+    "BIB",
+    "PCP"
+  ],
+  "key": {
+    "G": "minecraft:green_dye",
+    "B": "minecraft:iron_block",
+    "I": "minecraft:iron_bars",
+    "P": "minecraft:oak_planks",
+    "C": "minecraft:chest"
+  },
+  "result": {
+    "id": "motorworks:armoured_car_body",
+    "count": 1
+  }
+}

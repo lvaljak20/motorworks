@@ -1,0 +1,9 @@
+{
+  "loader": "motorworks:mesh",
+  "car": "t34",
+  "turret": "31",
+  "textures": {
+    "materials": "motorworks:item/t34_wreck_mesh",
+    "particle": "motorworks:item/t34_wreck_mesh"
+  }
+}

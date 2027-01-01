@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GG ",
+    " CL"
+  ],
+  "key": {
+    "G": "minecraft:gold_nugget",
+    "C": "minecraft:copper_ingot",
+    "L": "minecraft:leather"
+  },
+  "result": {
+    "id": "motorworks:horn",
+    "count": 1
+  }
+}

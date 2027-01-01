@@ -1,0 +1,10 @@
+{
+  "loader": "motorworks:mesh",
+  "car": "spitfire",
+  "part": "plane_wheels",
+  "textures": {
+    "materials": "motorworks:item/spitfire_mesh",
+    "particle": "motorworks:item/spitfire_mesh",
+    "glass": "motorworks:item/glass"
+  }
+}

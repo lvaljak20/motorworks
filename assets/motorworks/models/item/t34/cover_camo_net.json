@@ -1,0 +1,8 @@
+{
+  "loader": "motorworks:mesh",
+  "addon": "t34.cover.camo_net",
+  "textures": {
+    "materials": "motorworks:item/addons_mesh",
+    "particle": "motorworks:item/addons_mesh"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "loader": "motorworks:mesh",
+  "car": "armoured_car",
+  "textures": {
+    "materials": "motorworks:item/armoured_car_wreck_mesh",
+    "particle": "motorworks:item/armoured_car_wreck_mesh",
+    "glass": "motorworks:item/glass_wreck"
+  }
+}

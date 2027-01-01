@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GPY",
+    "BIB",
+    "III"
+  ],
+  "key": {
+    "G": "minecraft:gray_dye",
+    "Y": "minecraft:yellow_dye",
+    "P": "minecraft:glass_pane",
+    "B": "minecraft:iron_block",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "motorworks:bf109_body",
+    "count": 1
+  }
+}

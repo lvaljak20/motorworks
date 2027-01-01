@@ -1,0 +1,784 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": [
+          "none"
+        ],
+        "model": {
+          "type": "minecraft:composite",
+          "models": [
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 3,
+              "cases": [
+                {
+                  "when": "wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/own_wreck"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/t34/own"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 0,
+              "cases": [
+                {
+                  "when": "small",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/small_engine"
+                  }
+                },
+                {
+                  "when": "medium",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/medium_engine"
+                  }
+                },
+                {
+                  "when": "large",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/large_engine"
+                  }
+                },
+                {
+                  "when": "racing",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/racing_engine"
+                  }
+                },
+                {
+                  "when": "diesel",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/diesel_engine"
+                  }
+                },
+                {
+                  "when": "aero",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/aero_engine"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/t34/diesel_engine"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 1,
+              "cases": [
+                {
+                  "when": "tank",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/tank_wheels"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/t34/tank_wheels"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 2,
+              "cases": [
+                {
+                  "when": "racing",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/racing_seat"
+                  }
+                },
+                {
+                  "when": "leather",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/leather_seat"
+                  }
+                },
+                {
+                  "when": "simple",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/simple_seat"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/t34/leather_seat"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 4,
+              "cases": [
+                {
+                  "when": "lamps.headlamps",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/lamps_headlamps"
+                  }
+                },
+                {
+                  "when": "lamps.headlamps_lit",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/lamps_headlamps_lit"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 5,
+              "cases": [
+                {
+                  "when": "nose.ram",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/nose_ram"
+                  }
+                },
+                {
+                  "when": "nose.sandbags",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/nose_sandbags"
+                  }
+                },
+                {
+                  "when": "nose.spare_track",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/nose_spare_track"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 6,
+              "cases": [
+                {
+                  "when": "sides.netting",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/sides_netting"
+                  }
+                },
+                {
+                  "when": "sides.netting_torn",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/sides_netting_torn"
+                  }
+                },
+                {
+                  "when": "sides.bars",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/sides_bars"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 7,
+              "cases": [
+                {
+                  "when": "cover.camo_net",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/cover_camo_net"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 8,
+              "cases": [
+                {
+                  "when": "left.jerrycans",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/left_jerrycans"
+                  }
+                },
+                {
+                  "when": "left.tool_box",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/left_tool_box"
+                  }
+                },
+                {
+                  "when": "left.spare_wheel",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/left_spare_wheel"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 9,
+              "cases": [
+                {
+                  "when": "right.jerrycans",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/right_jerrycans"
+                  }
+                },
+                {
+                  "when": "right.tool_box",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/right_tool_box"
+                  }
+                },
+                {
+                  "when": "right.spare_wheel",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/right_spare_wheel"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 10,
+              "cases": [
+                {
+                  "when": "horn.horn",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/horn_horn"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 11,
+              "cases": [
+                {
+                  "when": "0",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_0"
+                  }
+                },
+                {
+                  "when": "1",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_1"
+                  }
+                },
+                {
+                  "when": "2",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_2"
+                  }
+                },
+                {
+                  "when": "3",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_3"
+                  }
+                },
+                {
+                  "when": "4",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_4"
+                  }
+                },
+                {
+                  "when": "5",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_5"
+                  }
+                },
+                {
+                  "when": "6",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_6"
+                  }
+                },
+                {
+                  "when": "7",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_7"
+                  }
+                },
+                {
+                  "when": "8",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_8"
+                  }
+                },
+                {
+                  "when": "9",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_9"
+                  }
+                },
+                {
+                  "when": "10",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_10"
+                  }
+                },
+                {
+                  "when": "11",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_11"
+                  }
+                },
+                {
+                  "when": "12",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_12"
+                  }
+                },
+                {
+                  "when": "13",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_13"
+                  }
+                },
+                {
+                  "when": "14",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_14"
+                  }
+                },
+                {
+                  "when": "15",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_15"
+                  }
+                },
+                {
+                  "when": "16",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_16"
+                  }
+                },
+                {
+                  "when": "17",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_17"
+                  }
+                },
+                {
+                  "when": "18",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_18"
+                  }
+                },
+                {
+                  "when": "19",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_19"
+                  }
+                },
+                {
+                  "when": "20",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_20"
+                  }
+                },
+                {
+                  "when": "21",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_21"
+                  }
+                },
+                {
+                  "when": "22",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_22"
+                  }
+                },
+                {
+                  "when": "23",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_23"
+                  }
+                },
+                {
+                  "when": "24",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_24"
+                  }
+                },
+                {
+                  "when": "25",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_25"
+                  }
+                },
+                {
+                  "when": "26",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_26"
+                  }
+                },
+                {
+                  "when": "27",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_27"
+                  }
+                },
+                {
+                  "when": "28",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_28"
+                  }
+                },
+                {
+                  "when": "29",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_29"
+                  }
+                },
+                {
+                  "when": "30",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_30"
+                  }
+                },
+                {
+                  "when": "31",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_31"
+                  }
+                },
+                {
+                  "when": "0wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_0wreck"
+                  }
+                },
+                {
+                  "when": "1wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_1wreck"
+                  }
+                },
+                {
+                  "when": "2wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_2wreck"
+                  }
+                },
+                {
+                  "when": "3wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_3wreck"
+                  }
+                },
+                {
+                  "when": "4wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_4wreck"
+                  }
+                },
+                {
+                  "when": "5wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_5wreck"
+                  }
+                },
+                {
+                  "when": "6wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_6wreck"
+                  }
+                },
+                {
+                  "when": "7wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_7wreck"
+                  }
+                },
+                {
+                  "when": "8wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_8wreck"
+                  }
+                },
+                {
+                  "when": "9wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_9wreck"
+                  }
+                },
+                {
+                  "when": "10wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_10wreck"
+                  }
+                },
+                {
+                  "when": "11wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_11wreck"
+                  }
+                },
+                {
+                  "when": "12wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_12wreck"
+                  }
+                },
+                {
+                  "when": "13wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_13wreck"
+                  }
+                },
+                {
+                  "when": "14wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_14wreck"
+                  }
+                },
+                {
+                  "when": "15wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_15wreck"
+                  }
+                },
+                {
+                  "when": "16wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_16wreck"
+                  }
+                },
+                {
+                  "when": "17wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_17wreck"
+                  }
+                },
+                {
+                  "when": "18wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_18wreck"
+                  }
+                },
+                {
+                  "when": "19wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_19wreck"
+                  }
+                },
+                {
+                  "when": "20wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_20wreck"
+                  }
+                },
+                {
+                  "when": "21wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_21wreck"
+                  }
+                },
+                {
+                  "when": "22wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_22wreck"
+                  }
+                },
+                {
+                  "when": "23wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_23wreck"
+                  }
+                },
+                {
+                  "when": "24wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_24wreck"
+                  }
+                },
+                {
+                  "when": "25wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_25wreck"
+                  }
+                },
+                {
+                  "when": "26wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_26wreck"
+                  }
+                },
+                {
+                  "when": "27wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_27wreck"
+                  }
+                },
+                {
+                  "when": "28wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_28wreck"
+                  }
+                },
+                {
+                  "when": "29wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_29wreck"
+                  }
+                },
+                {
+                  "when": "30wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_30wreck"
+                  }
+                },
+                {
+                  "when": "31wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/turret_31wreck"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/t34/turret_0"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "motorworks:item/t34_icon"
+    }
+  }
+}

@@ -21,8 +21,25 @@ PAINTS = {
     "leather": ("3a1a10", "5a2b1b", "6f3724", "85452e", "a86044"),
     "red": ("6a1511", "96231c", "b52f26", "cf4437", "ee7464"),
     "blue": ("16305e", "214684", "2c5ba4", "3d73c4", "77a6ea"),
+    # Clean coats for `coat`: the shadows lean to blue and the lights to yellow.
+    "olive": ("2b3632", "43503f", "5f6d4c", "76845a", "a0aa78"),
+    "soviet": ("242c23", "37442e", "4b5b39", "607249", "8f9f6c"),
+    "gun": ("1f1d28", "2f2d3a", "42414e", "595965", "82838c"),
+    "tyre": ("1a1820", "27242e", "35313c", "443f4a", "5b5560"),
+    "plank": ("4b3327", "6e4c34", "8c6440", "a67c4f", "c79f6c"),
+    "sheet": ("5b533f", "7e7353", "9c8f66", "b5a87b", "d3c79b"),
+    "khaki": ("3f3f2a", "5b5a3c", "6e6c49", "7f7d57", "a19e78"),
+    "canvas": ("5d5136", "7c6d4a", "91815a", "a5956d", "c4b58d"),
     "wood": ("4a3018", "6b4826", "805a32", "966d40", "b98d5c"),
     "hole": ("050506", "09090b", "0d0d10", "121216", "1a1a20"),
+    "cockpit": ("4c5f48", "62785c", "758c6d", "87a07e", "a5bb9a"),
+    "sky": ("7f9a9c", "9ab4b4", "afc8c6", "bfd6d3", "d8e9e6"),
+    "raf_green": ("2c3a2a", "3a4b35", "475a40", "546a4b", "6f8562"),
+    "raf_earth": ("57422c", "6b5238", "7d6244", "8e7152", "a98c6a"),
+    "rlm66": ("23262b", "2f3339", "3b4047", "494f57", "666d76"),
+    "rlm74": ("2f3532", "3c4440", "49524c", "56605a", "727c75"),
+    "rlm75": ("4f5258", "5f6269", "6e7178", "7d8087", "989ba1"),
+    "rlm76": ("7d8c98", "95a5b1", "aab9c4", "bbc9d2", "d5e0e7"),
     "copper": ("7a3f24", "a35a38", "c06f49", "d58860", "f0b08c"),
 }
 PAINTS = {k: [tuple(int(c[i : i + 2], 16) for i in (0, 2, 4)) for c in v] for k, v in PAINTS.items()}
@@ -54,51 +71,88 @@ def paint(name, rough=0.22):
     return pick
 
 
+def mix(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def coat(name, rivets=False, rim=True):
+    """Clean paint: one tone, a thin light line where a plate ends above, a dark one below, a little
+    shade towards the ground, and small rivets. Without `rim` it is part of a larger plate."""
+    t = PAINTS[name]
+
+    def at(p, spot):
+        i, j, w, h, up = spot
+        inner = min(i, j, w - 1 - i, h - 1 - j)
+        if rim and inner == 0 and min(w, h) >= 4:
+            if up is None:
+                return mix(t[3], t[4], 0.45)
+            return mix(t[3], t[4], 0.7) if up > 0.75 else t[1] if up < -0.75 else mix(t[2], t[3], 0.7)
+        if rivets and inner == 2 and min(w, h) >= 9 and (i if min(j, h - 1 - j) == 2 else j) % 6 == 3:
+            return t[1]
+        if rim and up is not None and up < -0.4 and h >= 6:
+            return mix(t[2], t[1], 0.45)
+        return t[2]
+
+    at.spot = True
+    return at
+
+
 GLASS = "glass"
 
 
 class Atlas:
-    """A texture that faces take their pieces from. Pieces that look the same are shared."""
+    """A texture that faces take their pieces from. Pieces that look the same are shared.
+
+    The pieces get their places when the picture is asked for, the tallest first, which wastes little:
+    the game shows no picture on a car that is larger than 1024 either way."""
 
     def __init__(self, width=256):
-        self.width, self.rows, self.known, self.height = width, [], {}, 1
-        self.pixels = np.zeros((1024, width, 4), np.uint8)
+        self.width, self.known, self.uses, self.packed = width, {}, [], None
 
-    def add(self, piece):
+    def add(self, piece, uv):
+        """Gives a face a piece. `uv` is counted from the piece's corner, and is moved with it."""
         key = (piece.shape, piece.tobytes())
-        if key in self.known:
-            return self.known[key]
-        h, w = piece.shape[0] + 2, piece.shape[1] + 2
-        for row in self.rows:
-            if row[1] >= h and row[1] <= h + 2 and row[2] + w <= self.width:
-                break
-        else:
-            row = [self.height, h, 1]
-            self.rows.append(row)
-            self.height += h
-        y, x = row[0], row[2]
-        row[2] += w
-        # A border of the same pixels keeps neighbours from showing at the edges.
-        self.pixels[y : y + h, x : x + w] = np.pad(piece, ((1, 1), (1, 1), (0, 0)), "edge")
-        self.known[key] = (x + 1, y + 1)
-        return self.known[key]
+        self.known.setdefault(key, piece)
+        self.uses.append((uv, uv.copy(), key))
+        self.packed = None
+
+    def pack(self):
+        if self.packed is not None:
+            return self.packed
+        places, x, y, row = {}, 1, 1, 0
+        for key in sorted(self.known, key=lambda k: (-k[0][0], -k[0][1])):
+            h, w = key[0][0] + 2, key[0][1] + 2
+            if x + w > self.width:
+                x, y, row = 1, y + row, 0
+            places[key] = (x + 1, y + 1)
+            x, row = x + w, max(row, h)
+        tall = 16
+        while tall < y + row:
+            tall *= 2
+        assert max(tall, self.width) <= 1024, f"a texture of {self.width} by {tall} is not shown"
+        self.packed = np.zeros((tall, self.width, 4), np.uint8)
+        for key, (x, y) in places.items():
+            h, w = key[0][:2]
+            # A border of the same pixels keeps neighbours from showing at the edges.
+            self.packed[y - 1 : y + h + 1, x - 1 : x + w + 1] = np.pad(self.known[key], ((1, 1), (1, 1), (0, 0)), "edge")
+        for uv, own, key in self.uses:
+            uv[:] = own + places[key]
+        return self.packed
 
     def size(self):
-        tall = 16
-        while tall < self.height:
-            tall *= 2
-        return self.width, tall
+        return self.width, self.pack().shape[0]
 
     def image(self):
         from PIL import Image
 
-        return Image.fromarray(self.pixels[: self.size()[1]])
+        return Image.fromarray(self.pack())
 
 
 class Part:
     def __init__(self, atlas, name, at=(0, 0, 0)):
         self.atlas, self.name, self.at, self.faces = atlas, name, at, []
         self.grow = (1, 1, 1)
+        self.fine = 1  # texture pixels to a unit
 
     def face(self, corners, look, out, edges=True, both=False):
         """Four corners round a face that looks the way of `out`. `look` is a material's name or a
@@ -114,7 +168,7 @@ class Part:
         look = paint(look) if isinstance(look, str) else look
         wide = max(np.linalg.norm(c[1] - c[0]), np.linalg.norm(c[2] - c[3]))
         tall = max(np.linalg.norm(c[3] - c[0]), np.linalg.norm(c[2] - c[1]))
-        w, h = max(1, round(wide)), max(1, round(tall))
+        w, h = max(1, round(wide * self.fine)), max(1, round(tall * self.fine))
         # The light comes from above and a little from the front, as on the game's blocks.
         light = 0.80 + 0.22 * n[1] + 0.05 * n[2] - (0.07 * abs(n[0]) if abs(n[1]) < 0.5 else 0)
         piece = np.zeros((h, w, 4), np.uint8)
@@ -137,18 +191,40 @@ class Part:
                             edge = "low"
                         elif edges != "long" and (rim_i or rim_j):
                             edge = "side"
-                colour = look(p, edge)
+                if getattr(look, "spot", False):
+                    steep = None if flat else 2 * (p[1] - low) / max(high - low, 1e-6) - 1
+                    colour = look(p, (i, j, w, h, steep))
+                else:
+                    colour = look(p, edge)
                 if colour is not None:
                     piece[j, i, :3] = np.clip(np.array(colour[:3]) * min(light * 1.04, 1.06), 0, 255)
                     piece[j, i, 3] = 255
-        x, y = self.atlas.add(piece)
-        uv = np.array([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], float)
+        uv = np.array([(0, 0), (w, 0), (w, h), (0, h)], float)
         # A hair inside, so that no other pixel is taken at the rim.
         mid = uv.mean(0)
         uv = mid + (uv - mid) * (1 - 0.02 / np.maximum((w, h), 1))
+        self.atlas.add(piece, uv)
         self.faces.append((c, uv, n))
         if both:
             self.faces.append((c[::-1], uv[::-1], -n))
+
+    def panel(self, corners, look, out, lift=0.5, slope=0.5, sides=None):
+        """A plate that lies on a surface, with bevelled edges."""
+        c = np.array(corners, float)
+        n = np.cross(c[2] - c[0], c[3] - c[1])
+        n /= np.linalg.norm(n)
+        if np.dot(n, out) < 0:
+            n = -n
+        mid = c.mean(0)
+        top = []
+        for i in range(4):
+            a, b = c[i - 1] - c[i], c[(i + 1) % 4] - c[i]
+            top.append(c[i] + (a / np.linalg.norm(a) + b / np.linalg.norm(b)) * slope + n * lift)
+        self.face(top, look, n)
+        for i in range(4):
+            j = (i + 1) % 4
+            f = [c[i], c[j], top[j], top[i]]
+            self.face(f, sides or look, np.mean(f, axis=0) - mid + n * 0.2, False)
 
     def solid(self, corners, look, skip="", looks=None, edges=True):
         """A block with eight corners: four at the back, round from the lower right, and four in front.
@@ -201,6 +277,44 @@ class Part:
                 j = (i + 1) % len(one)
                 f = [one[i], one[j], two[j], two[i]]
                 self.face(f, look, np.mean(f, axis=0) - mid, False)
+
+
+class Pane:
+    """The one picture of all glass: clear, a little blue, brighter at its rim, with light across it."""
+
+    def __init__(self, size=64):
+        y, x = (np.mgrid[0:size, 0:size] + 0.5) / size
+        rim = np.clip(1 - np.minimum.reduce([x, y, 1 - x, 1 - y]) / 0.10, 0, 1)
+        lies = x * 0.8 + y
+        band = lambda at, wide: np.clip(1 - np.abs(lies - at) / wide, 0, 1) ** 0.6
+        light = np.clip(band(0.62, 0.10) + 0.7 * band(0.84, 0.035) + 0.55 * band(1.36, 0.07), 0, 1)
+        much = 30 + 34 * rim ** 2 + 84 * light
+        tint = np.array((176, 208, 222.0)) + (np.array((250, 253, 255.0)) - (176, 208, 222)) * np.maximum(light, rim * 0.5)[..., None]
+        self.pixels = np.dstack([tint, much]).round().astype(np.uint8)
+
+    def size(self):
+        return self.pixels.shape[1], self.pixels.shape[0]
+
+    def pack(self):
+        return self.pixels
+
+
+PANE = Pane()
+
+
+class Panes(Part):
+    """The glass of a car. It is drawn after the rest, and seen from both sides."""
+
+    def __init__(self, at=(0, 0, 0)):
+        super().__init__(PANE, "glass", at)
+
+    def pane(self, corners, uv):
+        """Four corners, each with its place in the picture, 0 to 1."""
+        c = np.array(corners, float)
+        n = np.cross(c[2] - c[0], c[3] - c[1])
+        long = np.linalg.norm(n)
+        if long > 1e-6:
+            self.faces.append((c, np.array(uv, float) * 0.998 * self.atlas.size(), n / long))
 
 
 def picture(rows, middle, right, up, palette):

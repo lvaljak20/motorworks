@@ -1,0 +1,8 @@
+{
+  "loader": "motorworks:mesh",
+  "addon": "f1_car.deck.spare_wheel",
+  "textures": {
+    "materials": "motorworks:item/addons_mesh",
+    "particle": "motorworks:item/addons_mesh"
+  }
+}

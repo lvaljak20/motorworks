@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "KIK",
+    "IGI",
+    "KIK"
+  ],
+  "key": {
+    "K": "minecraft:dried_kelp_block",
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:green_dye"
+  },
+  "result": {
+    "id": "motorworks:army_wheels",
+    "count": 4
+  }
+}

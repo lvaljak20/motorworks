@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "I I",
+    "P P",
+    "K K"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:piston",
+    "K": "minecraft:dried_kelp_block"
+  },
+  "result": {
+    "id": "motorworks:landing_gear",
+    "count": 1
+  }
+}

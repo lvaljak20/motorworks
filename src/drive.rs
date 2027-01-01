@@ -4,17 +4,26 @@
 use crate::specs::{Ground, Handling};
 
 const BRAKE: f64 = 0.04;
-const BACKWARD: f64 = 0.25;
+/// Backward: the part of its top speed, and the least pull that gets a heavy car going.
+const BACKWARD: f64 = 0.4;
+const SHOVE: f64 = 0.006;
+/// What a hill takes, times its slope.
+const HILL: f64 = 0.004;
 /// What rolling takes at any speed, and with the speed.
 const ROLL: f64 = 0.002;
 const DRAG: f64 = 0.006;
 /// The front wheels' furthest turn, in radians, and how much of it a tick brings.
 const LOCK: f64 = 0.36;
-const TURNS: f64 = 0.16;
+const TURNS: f64 = 0.12;
 /// How much sideways speed is left after a tick, on the tyres' hold and with the handbrake on.
 const SLIP: f64 = 0.55;
 const SLIDE: f64 = 0.94;
 const STILL: f64 = 0.004;
+/// What a tank turns in a tick, in degrees, standing and at its top speed, how fast its tracks answer,
+/// and what a turn takes of its speed.
+const SPINS: [f64; 2] = [2.7, 1.7];
+const ANSWERS: f64 = 0.16;
+const SCRUBS: f64 = 0.010;
 
 /// What the driver does this tick, and what is under the wheels.
 #[derive(Debug, Clone, Copy, Default)]
@@ -26,6 +35,8 @@ pub struct Input {
     pub steer: f64,
     pub on_ground: bool,
     pub ground: Ground,
+    /// How steep it goes up ahead: the sine.
+    pub slope: f64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -52,7 +63,13 @@ impl Motion {
     }
 
     pub fn step(self, input: &Input, car: &Handling) -> Motion {
-        let steer = self.steer + (input.steer - self.steer).clamp(-TURNS, TURNS);
+        let (pulls, turns) = if car.tracked {
+            (if input.gas || input.brake { 0.6 } else { 0.0 }, ANSWERS)
+        } else {
+            (0.12, TURNS)
+        };
+        let wanted = (input.steer + car.pulls * pulls).clamp(-1.0, 1.0);
+        let steer = self.steer + (wanted - self.steer).clamp(-turns, turns);
         if !input.on_ground {
             return Motion { steer, ..self };
         }
@@ -63,25 +80,35 @@ impl Motion {
             if fast < 0.0 {
                 fast = (fast + BRAKE).min(0.0);
             } else if fast < top {
-                fast = (fast + car.pull * (1.0 - (fast / top).powi(2)) + ROLL).min(top);
+                // Low gears pull harder.
+                let gears = 1.6 - 0.6 * (fast / top * 3.0).min(1.0);
+                let pull = car.pull * gears * (1.0 - (fast / top).powi(2));
+                fast = (fast + pull.max(0.0) + ROLL).min(top);
             }
         } else if input.brake {
             if fast > 0.0 {
                 fast = (fast - BRAKE).max(0.0);
             } else {
-                fast = (fast - car.pull * 0.6).max(-BACKWARD * part);
+                fast = (fast - (car.pull * 0.8).max(SHOVE)).max(-BACKWARD * top);
             }
         }
         // Soft ground holds back a car that comes onto it too fast.
         if fast > top {
             fast -= (fast - top) * 0.08;
         }
-        if !input.gas {
+        let driven = input.gas || input.brake;
+        if driven || fast.abs() > 0.02 {
+            fast -= HILL * input.slope;
+        }
+        if !driven {
             let less = ROLL + DRAG * fast.abs();
             fast -= fast.signum() * less.min(fast.abs());
         }
         if input.handbrake {
             fast -= fast.signum() * (BRAKE * 0.4).min(fast.abs());
+        }
+        if car.tracked {
+            return self.spin(steer, fast, side, part, input, car);
         }
         side *= if input.handbrake { SLIDE } else { SLIP };
         // A wheel turned by so much drives a circle, as long as the tyres hold.
@@ -90,7 +117,7 @@ impl Motion {
         let turn = circle.clamp(-hold, hold);
         let [x, z] = ahead(self.yaw);
         let speed = [fast * x - side * z, fast * z + side * x];
-        let speed = if fast.hypot(side) < STILL {
+        let speed = if !driven && fast.hypot(side) < STILL {
             [0.0; 2]
         } else {
             speed
@@ -111,6 +138,38 @@ impl Motion {
         Motion {
             speed: [kept * x - side * z, kept * z + side * x],
             ..turned
+        }
+    }
+}
+
+impl Motion {
+    /// The end of a tick on tracks: one runs faster than the other, also when it stands.
+    fn spin(
+        self,
+        steer: f64,
+        fast: f64,
+        side: f64,
+        part: f64,
+        input: &Input,
+        car: &Handling,
+    ) -> Motion {
+        let backs = fast < -0.01 || (input.brake && fast <= 0.0);
+        let speed = (fast.abs() / car.top.max(0.01)).min(1.0);
+        let most = SPINS[0] + (SPINS[1] - SPINS[0]) * speed;
+        // A dead engine turns nothing.
+        let runs = if car.pull > 0.0 { part } else { 0.0 };
+        let turn = steer * most * runs * if backs { -1.0 } else { 1.0 };
+        let mut fast = fast * (1.0 - SCRUBS * steer.abs());
+        if !input.gas && !input.brake && fast.abs() < STILL {
+            fast = 0.0;
+        }
+        let side = if side.abs() < STILL { 0.0 } else { side * 0.4 };
+        let yaw = self.yaw + turn;
+        let [x, z] = ahead(yaw);
+        Motion {
+            yaw,
+            steer,
+            speed: [fast * x - side * z, fast * z + side * x],
         }
     }
 }
@@ -149,6 +208,7 @@ mod tests {
         steer: 0.0,
         on_ground: true,
         ground: Ground::Road,
+        slope: 0.0,
     };
 
     fn after(ticks: u32, mut m: Motion, input: Input) -> Motion {
@@ -188,9 +248,27 @@ mod tests {
         let stopped = after(45, fast, brake).split()[0];
         assert!(stopped <= 0.0, "{stopped}");
         let back = after(200, fast, brake).split()[0];
-        assert!((back + BACKWARD).abs() < 0.02, "{back}");
+        assert!((back + BACKWARD * TOP).abs() < 0.02, "{back}");
         let free = Input { gas: false, ..ROAD };
         assert_eq!(after(1500, fast, free).speed, [0.0; 2]);
+    }
+
+    #[test]
+    fn the_heaviest_car_also_goes_backward_and_up_a_hill() {
+        let car = Build::usual(1).handling();
+        let go = |input: Input| {
+            (0..60)
+                .fold(Motion::default(), |m, _| m.step(&input, &car))
+                .split()[0]
+        };
+        let back = Input {
+            gas: false,
+            brake: true,
+            slope: -0.5,
+            ..ROAD
+        };
+        assert!(go(back) < -0.12, "{}", go(back));
+        assert!(go(Input { slope: 0.7, ..ROAD }) > 0.1);
     }
 
     #[test]
@@ -204,6 +282,38 @@ mod tests {
             ..ROAD
         };
         assert_eq!(after(40, Motion::default(), still).yaw, 0.0);
+    }
+
+    #[test]
+    fn a_tank_turns_where_it_stands_and_the_other_way_going_back() {
+        let tank = Build::named("t34", "", "", "").handling();
+        let go = |ticks: u32, input: Input| {
+            (0..ticks).fold(Motion::default(), |m, _| m.step(&input, &tank))
+        };
+        let right = Input {
+            gas: false,
+            steer: 1.0,
+            ..ROAD
+        };
+        let m = go(40, right);
+        assert!((70.0..120.0).contains(&m.yaw), "{m:?}");
+        assert!(m.split()[0].abs() < 0.05, "{m:?}");
+        let back = Input {
+            brake: true,
+            ..right
+        };
+        let m = go(40, back);
+        assert!(m.yaw < -40.0 && m.split()[0] < -0.05, "{m:?}");
+        let top = go(300, ROAD).split()[0];
+        assert!((0.32..=0.35).contains(&top), "{top}");
+        let seconds = seconds_to_speed(&tank);
+        assert!((1.5..6.0).contains(&seconds), "{seconds}");
+        // Without its left track it goes slowly and to the left.
+        let mut hit = Build::named("t34", "", "", "");
+        hit.health.wheels[0] = 0;
+        let hit = hit.handling();
+        let m = (0..100).fold(Motion::default(), |m, _| m.step(&ROAD, &hit));
+        assert!(m.yaw < -20.0 && m.split()[0] < 0.15, "{m:?}");
     }
 
     #[test]

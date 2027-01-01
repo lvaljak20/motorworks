@@ -1,0 +1,8 @@
+{
+  "loader": "motorworks:mesh",
+  "addon": "armoured_car.right.spare_wheel",
+  "textures": {
+    "materials": "motorworks:item/addons_mesh",
+    "particle": "motorworks:item/addons_mesh"
+  }
+}

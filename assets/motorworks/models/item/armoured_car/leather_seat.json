@@ -1,0 +1,10 @@
+{
+  "loader": "motorworks:mesh",
+  "car": "armoured_car",
+  "part": "leather_seat",
+  "textures": {
+    "materials": "motorworks:item/parts_mesh",
+    "particle": "motorworks:item/parts_mesh",
+    "glass": "motorworks:item/glass"
+  }
+}

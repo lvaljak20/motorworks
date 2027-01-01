@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RIG",
+    "III"
+  ],
+  "key": {
+    "R": "minecraft:red_dye",
+    "G": "minecraft:green_dye",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "motorworks:jerrycans",
+    "count": 1
+  }
+}

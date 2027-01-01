@@ -11,16 +11,22 @@ use mod_api::{
     UseWithoutItemEvent,
 };
 
-use crate::lift::{No, Piece, Raised, TYRES};
+use crate::addons::Addons;
+use crate::fit::{self, Done, Stands};
+use crate::health::{Health, WHOLE};
+use crate::lift::{No, Piece, Raised, TYRES, full};
 use crate::show::{self, PAD};
 use crate::specs::{
-    BODIES, ENGINES, SEATS, WHEELS, body_named, engine_named, seat_named, wheels_named,
+    BODIES, Build, ENGINES, FITTINGS, SEATS, WHEELS, body_named, engine_named, seat_named,
+    wheels_named,
 };
-use crate::{ID, car, items};
+use crate::{ID, car, items, solid};
 
 /// What is clicked round a car on a lift, as the lift itself is hidden under it.
 pub const RAISED: &str = "motorworks:raised";
-const BOX: [f64; 2] = [2.2, 1.1];
+const BOX: [f64; 2] = [2.2, 1.65];
+/// It starts this high over the ground, so that a click on the lift's post counts too.
+const BOX_AT: f64 = 0.35;
 /// How high above the lift's floor that is.
 const HIGH: f64 = 0.9;
 /// Blocks round a player in which boxes without a lift are cleared away.
@@ -42,7 +48,7 @@ impl Saved {
         };
         let frame = body_named(&word("frame"));
         let many = match data.get(&"count".into()) {
-            Some(Tag::Int(n)) => (*n).clamp(0, TYRES.into()) as u8,
+            Some(Tag::Int(n)) => (*n).clamp(0, 15) as u8,
             _ => 0,
         };
         let on = Raised {
@@ -51,8 +57,12 @@ impl Saved {
             seat: seat_named(&word("seat")),
             wheels: wheels_named(&word("wheels"))
                 .filter(|_| many > 0)
-                .map(|kind| (kind, many)),
+                .map(|kind| (kind, many.min(full(frame)))),
             body: matches!(data.get(&"body".into()), Some(Tag::Byte(1))),
+            health: Health::read(&word("health")),
+            addons: frame.map_or(Addons::NONE, |n| {
+                Build::usual(n).with_addons(&word("addons")).addons
+            }),
         };
         let yaw = match data.get(&"yaw".into()) {
             Some(Tag::Float(v)) if f32::from_bits(*v).is_finite() => f32::from_bits(*v),
@@ -86,6 +96,14 @@ impl Saved {
         let many = on.wheels.map_or(0, |w| w.1);
         out.insert("count".into(), Tag::Int(many.into()));
         out.insert("body".into(), Tag::Byte(on.body.into()));
+        let more = on.frame.map(|n| Build {
+            addons: on.addons,
+            ..Build::usual(n)
+        });
+        let more = more.map_or(String::new(), |b| b.addon_line());
+        out.insert("addons".into(), Tag::String(more.as_str().into()));
+        let health = on.health.line();
+        out.insert("health".into(), Tag::String(health.as_str().into()));
         out.insert("yaw".into(), Tag::Float(self.yaw.to_bits()));
         out
     }
@@ -113,7 +131,11 @@ impl BlockPart for Lift {
     ) -> Option<InteractionResult> {
         let click = event.click;
         let stack = click.stack?;
-        if items::piece_of(stack.item()).is_none() && items::build_of(stack).is_none() {
+        if items::piece_of(stack.item()).is_none()
+            && items::build_of(stack).is_none()
+            && !items::is_wrench(stack)
+            && items::addon_of(stack.item()).is_none()
+        {
             return None;
         }
         let player = host.player(click.player)?;
@@ -159,8 +181,10 @@ impl BlockEntityPart for Holds {
         event: &mut PreRemoveSideEffectsEvent<'_>,
     ) {
         let on = Saved::read(&event.entity.nbt).on;
-        let all = on.pieces().into_iter().filter_map(items::item_of);
-        event.drops.extend(all.map(ItemStack::of));
+        let all = on.pieces().into_iter();
+        event
+            .drops
+            .extend(all.filter_map(|(piece, left)| items::part(piece, left)));
     }
 }
 
@@ -181,7 +205,7 @@ impl BlockEntityPart for Shown {
         _: &dyn ClientHost,
         event: &mut BlockEntityRenderBoundingBoxEvent<'_>,
     ) {
-        *event.bounds = [-3.0, 0.0, -3.0, 4.0, 4.0, 4.0];
+        *event.bounds = [-9.0, 0.0, -9.0, 10.0, 6.0, 10.0];
     }
 
     fn block_entity_view_distance(
@@ -214,7 +238,7 @@ fn save(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], saved: &Saved
     }
 }
 
-fn say(host: &mut dyn ServerHost, player: PlayerRef, key: &str, with: Vec<Text>) {
+pub fn say(host: &mut dyn ServerHost, player: PlayerRef, key: &str, with: Vec<Text>) {
     let line = Text::translate(format!("message.{ID}.{key}"), with);
     let _ = player.action_bar(host, line);
 }
@@ -237,13 +261,16 @@ fn spend(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand, stack: ItemSt
 }
 
 /// Gives back what came off. In creative only what the player has none of, or the inventory fills.
-fn give(host: &mut dyn ServerHost, player: PlayerRef, pieces: &[Piece]) {
-    for item in pieces.iter().copied().filter_map(items::item_of) {
+fn give(host: &mut dyn ServerHost, player: PlayerRef, pieces: &[(Piece, u16)]) {
+    for (piece, left) in pieces.iter().copied() {
+        let Some(part) = items::part(piece, left) else {
+            continue;
+        };
         let slots = player.inventory_slots(host).unwrap_or_default();
-        if creative(host, player) && slots.iter().any(|(_, s)| s.item() == item) {
+        if creative(host, player) && slots.iter().any(|(_, s)| s.item() == part.item()) {
             continue;
         }
-        if let Err(e) = player.give_stack(host, ItemStack::of(item)) {
+        if let Err(e) = player.give_stack(host, part) {
             log::error!("motorworks: could not give a part: {e:?}");
         }
     }
@@ -260,13 +287,87 @@ fn work(host: &mut dyn ServerHost, player: PlayerRef, pos: [i32; 3], hand: Hand)
     let Some(saved) = standing(host, level, pos) else {
         return;
     };
+    if hand == Hand::Main
+        && let Some(car) = hangs(pos, &saved)
+    {
+        match fit::click(host, player, &car) {
+            Done::Changed(build) => {
+                let mut saved = saved;
+                saved.on.addons = build.addons;
+                save(host, level, pos, &saved);
+                return;
+            }
+            Done::Nothing => return,
+            Done::Other => {}
+        }
+    }
     match LivingRef::new(player.entity()).hand_item(host, hand) {
+        Some(stack) if items::is_wrench(&stack) => mend(host, player, level, pos, saved),
         Some(stack) => put(host, player, level, pos, hand, saved, stack),
         None if player.entity().is_shift_key_down(host) == Some(true) => {
             take_off(host, player, level, pos, saved)
         }
         None if saved.on.frame.is_none() => pick_up(host, player, level, pos, saved),
         None => set_down(host, player, level, pos, saved),
+    }
+}
+
+/// The car on a lift as something that things are put on, if it has its body.
+fn hangs(pos: [i32; 3], saved: &Saved) -> Option<Stands> {
+    let [x, y, z] = pos.map(f64::from);
+    Some(Stands {
+        at: [x + 0.5, y + f64::from(show::HANGS), z + 0.5],
+        yaw: saved.yaw,
+        tilt: [0.0; 3],
+        build: saved.on.dressed()?,
+    })
+}
+
+/// The same, by the box round it.
+pub fn stands(host: &dyn ServerHost, cover: EntityRef) -> Option<Stands> {
+    let pos = under(cover.position(host)?);
+    hangs(pos, &standing(host, cover.level(host)?, pos)?)
+}
+
+/// Keeps what was put on a car on a lift.
+pub fn dress(host: &mut dyn ServerHost, cover: EntityRef, build: Build) {
+    let (Some(level), Some(at)) = (cover.level(host), cover.position(host)) else {
+        return;
+    };
+    if let Some(mut saved) = standing(host, level, under(at)) {
+        saved.on.addons = build.addons;
+        save(host, level, under(at), &saved);
+    }
+}
+
+/// A wrench and an iron ingot mend the worst part, here all the way.
+fn mend(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+    level: LevelRef,
+    pos: [i32; 3],
+    mut saved: Saved,
+) {
+    let Some(frame) = saved.on.frame else {
+        return say(host, player, "empty", Vec::new());
+    };
+    let body = &BODIES[usize::from(frame)];
+    let Some(spot) = saved.on.health.mend(body, WHOLE) else {
+        return say(host, player, "whole", Vec::new());
+    };
+    if !car::pay(host, player) {
+        return say(host, player, "iron", Vec::new());
+    }
+    if save(host, level, pos, &saved) {
+        car::mended(
+            host,
+            player,
+            level,
+            floor(pos),
+            body,
+            &saved.on.health,
+            spot,
+        );
     }
 }
 
@@ -293,9 +394,12 @@ fn put(
         return;
     }
     let Some(piece) = items::piece_of(stack.item()) else {
+        if items::addon_of(stack.item()).is_some() {
+            say(host, player, "needs_body", Vec::new());
+        }
         return;
     };
-    let off = match saved.on.add(piece) {
+    let off = match saved.on.add(piece, items::left_of(&stack)) {
         Ok(off) => off,
         Err(no) => {
             let why = match no {
@@ -335,8 +439,15 @@ fn tell(host: &mut dyn ServerHost, player: PlayerRef, on: &Raised) {
     if on.seat.is_none() {
         needs.push(word("seat", Vec::new()));
     }
-    let left = TYRES - on.wheels.map_or(0, |w| w.1);
-    if left > 0 {
+    let left = TYRES.saturating_sub(on.wheels.map_or(0, |w| w.1));
+    let wings = on.frame.map(|n| &BODIES[usize::from(n)]);
+    if wings.is_some_and(|b| b.wings.is_some()) {
+        let all = FITTINGS.iter().enumerate();
+        for (_, fitting) in all.filter(|(n, _)| !on.fitted(*n)) {
+            let name = format!("item.{ID}.{}", fitting.id);
+            needs.push(Text::translate(name, Vec::new()));
+        }
+    } else if left > 0 {
         needs.push(word("wheels", vec![Text::literal(left.to_string())]));
     }
     if !on.body {
@@ -468,14 +579,28 @@ fn cover(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
     }
     let [x, y, z] = pos.map(f64::from);
     let spawn = EntitySpawn::new(SpawnBody::General);
-    let at = [x + 0.5, y + HIGH, z + 0.5];
-    if level.spawn_entity(host, RAISED, at, &spawn).is_none() {
-        log::error!("motorworks: the car on the lift at {pos:?} cannot be clicked");
+    let at = [x + 0.5, y + BOX_AT, z + 0.5];
+    let Some(cover) = level.spawn_entity(host, RAISED, at, &spawn) else {
+        return log::error!("motorworks: the car on the lift at {pos:?} cannot be clicked");
+    };
+    harden(host, level, cover, pos);
+}
+
+/// A car on a lift is as solid as one that stands.
+fn harden(host: &mut dyn ServerHost, level: LevelRef, cover: EntityRef, pos: [i32; 3]) {
+    let Some(saved) = standing(host, level, pos) else {
+        return;
+    };
+    if let Some(frame) = saved.on.frame {
+        let [x, y, z] = pos.map(f64::from);
+        let at = [x + 0.5, y + HIGH, z + 0.5];
+        solid::give(host, level, cover, at, saved.yaw, [0.0; 3], frame);
     }
 }
 
 fn uncover(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) {
     for e in covers(host, level, pos) {
+        solid::take(host, e.id());
         e.discard(host);
     }
 }
@@ -507,7 +632,10 @@ pub fn sweep(host: &mut dyn ServerHost, player: PlayerRef) {
         let lift = e.position(host).map(under);
         let held = lift.and_then(|pos| standing(host, level, pos));
         if held.is_none_or(|s| s.on.frame.is_none()) {
+            solid::take(host, e.id());
             e.discard(host);
+        } else if let Some(pos) = lift {
+            harden(host, level, e, pos);
         }
     }
 }
@@ -555,5 +683,11 @@ mod tests {
             on.take();
         }
         assert_eq!(Saved::read(&Compound::default()), Saved::default());
+        let plane = Raised::of(crate::specs::Build::named("spitfire", "", "", ""));
+        let saved = Saved {
+            on: plane,
+            yaw: 0.0,
+        };
+        assert_eq!(Saved::read(&saved.write()), saved);
     }
 }
