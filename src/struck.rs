@@ -560,12 +560,13 @@ pub fn smoke(host: &mut dyn ServerHost, player: PlayerRef, build: &Build) {
     let Some(car) = car::of(host, player.uuid()) else {
         return;
     };
+    let [left, foot, ahead] = models::engine_at(build.body);
     let high = if build.body().wings.is_some() {
-        32.0
+        foot + 11.0
     } else {
         17.0
     };
-    let at = car.world(at, [0.0, high, models::engine_at(build.body) as f32]);
+    let at = car.world(at, [left, high, ahead]);
     if let Some(k) = KEYS.get() {
         puff(host, level, k.smoke, at, 0.15, 2);
     }

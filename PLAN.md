@@ -29,7 +29,7 @@ Steps 1 and 2 are done. The rest was proposed on 30 December 2026.
 7. **Passengers.** Built: several players in a vehicle, each in a seat, and a key to change seats. Not yet tried with two real players.
 8. **Tanks:** the T-34 is built, with tracks, a turret, a cannon and two machine guns. Next Tiger, Sherman and Chi-Ha, then the rest of the list.
 9. **First boats:** motor launch, Riva Aquarama, landing craft.
-10. **Planes:** the Spitfire is built: flown with the keys while the mouse looks around, with glass, guns with glowing tracers, damage and bailing out. The Bf 109 is built too. Next the first jets: Me 262, Meteor, F-80, Su-9 and Kikka.
+10. **Planes:** the Spitfire is built: flown with the keys while the mouse looks around, with glass, guns with glowing tracers, damage and bailing out. The Bf 109 is built too, and the first jet, the Me 262. Next the other jets: Meteor, F-80, Su-9 and Kikka.
 11. **More of each,** about three at a time, with the other cars in between.
 
 ## Damage and repair

@@ -446,10 +446,11 @@ fn pilot(host: &mut dyn ClientHost, player: PlayerRef, car: Driven, at: [f64; 3]
         throttle,
         on_ground,
         ground,
-        power: if health.wheels[1] > 0 {
-            health.power()[0]
-        } else {
-            0.0
+        power: match (health.wheels[1], &wings.jets) {
+            (0, None) => 0.0,
+            // Without its cowlings a jet still pushes a little.
+            (0, Some(_)) => health.power()[0] * 0.5,
+            _ => health.power()[0],
         },
         wings: [left(0), left(2)],
         legs: health.wheels[3] > 0,
@@ -1012,6 +1013,11 @@ fn tells(pulls: bool, known: &mut Option<u32>, ticks: u32, [on, off]: [u8; 2]) -
     }
 }
 
+fn body_has_no_small(car: &Driven) -> bool {
+    let wings = car.build.body().wings;
+    wings.is_some_and(|w| w.small.is_empty())
+}
+
 /// Once a tick, for one who flies: where the guns point, and their triggers. False if they do not.
 fn points(host: &mut dyn ClientHost) -> bool {
     let (id, at, car) = {
@@ -1036,7 +1042,11 @@ fn points(host: &mut dyn ClientHost) -> bool {
     let left = left.map(|kind| me.and_then(|p| ammo::left(host, p, kind)));
     let free = host.current_screen().is_none();
     let down = |key: &str| free && matches!(host.mapping(key), Ok(Some(m)) if m.down);
-    let (small, large) = (down("key.attack"), down("key.use"));
+    let (mut small, mut large) = (down("key.attack"), down("key.use"));
+    if body_has_no_small(&car) {
+        // One that has only cannons fires them with either button.
+        (small, large) = (false, small || large);
+    }
     let told = {
         let mut st = state();
         let st = &mut *st;
@@ -1491,6 +1501,7 @@ fn shown(id: u32, partial: f32) -> Option<Drawn> {
             let (was, now) = (s.springs.was, s.springs.now);
             let moves = |a: f64, b: f64, by: f64| ((b - a) * by).clamp(-1.0, 1.0) as f32;
             let gear = mix(s.was.gear, s.car.gear);
+            let wings = s.car.build.body().wings;
             Fly {
                 prop: mix(s.rolled[0], s.rolled[1]),
                 gear,
@@ -1498,7 +1509,12 @@ fn shown(id: u32, partial: f32) -> Option<Drawn> {
                 elevator: moves(was.pitch, now.pitch, 30.0),
                 rudder: mix(s.was.steer, s.car.steer),
                 flaps: gear * ((s.car.speed - 0.1) / 0.3).clamp(0.0, 1.0),
-                folds: s.car.build.body().wings.map_or(0.0, |w| w.folds),
+                folds: wings.map_or(0.0, |w| w.folds),
+                sweeps: wings.map_or(0.0, |w| w.sweeps),
+                jet: match wings.and_then(|w| w.jets) {
+                    Some(_) if s.car.build.health.engine > 0 => mix(s.gears.was, s.gears.turning),
+                    _ => 0.0,
+                },
             }
         },
     };
@@ -1674,6 +1690,62 @@ pub fn place_of(id: u32) -> Option<Place> {
     Some(std::array::from_fn(|i| {
         was[i] + (now[i] - was[i]) * f64::from(st.partial)
     }))
+}
+
+/// The fire behind a jet engine.
+pub struct Flame {
+    /// The end of the pipe, and which way the fire goes.
+    pub from: Place,
+    pub way: Place,
+    /// How far the throttle is open, 0 to 1.
+    pub open: f64,
+}
+
+/// The fires of all jets in the frame that is drawn.
+pub fn flames() -> Vec<Flame> {
+    let (ids, partial): (Vec<u32>, f32) = {
+        let st = state();
+        let jets = |s: &&Seen| {
+            let build = &s.car.build;
+            let jet = build.body().wings.is_some_and(|w| w.jets.is_some());
+            s.car.on && jet && !build.health.wrecked()
+        };
+        let seen = st.seen.iter().filter(|(_, s)| jets(s));
+        (seen.map(|(id, _)| *id).collect(), st.partial)
+    };
+    let mut out = Vec::new();
+    for id in ids {
+        let (Some(car), Some(at)) = (shown(id, partial), place_of(id)) else {
+            continue;
+        };
+        let Some(jets) = car.build.body().wings.and_then(|w| w.jets) else {
+            continue;
+        };
+        let open = f64::from(car.fly.jet.clamp(0.0, 1.0));
+        if open < 0.02 {
+            continue;
+        }
+        let pose = car.pose;
+        let stands = Stands {
+            at,
+            yaw: car.yaw,
+            tilt: [pose.pitch as f32, pose.roll as f32, pose.up as f32],
+            build: car.build,
+        };
+        for side in [1.0, -1.0] {
+            let [x, y, _] = jets.mouth;
+            let on = |z: f64| stands.world([(x * side) as f32, y as f32, z as f32]);
+            let (from, back) = (on(jets.pipe), on(jets.pipe - 16.0));
+            let way = sum(back, from, -1.0);
+            let long = far(back, from).max(1e-6);
+            out.push(Flame {
+                from,
+                way: way.map(|v| v / long),
+                open,
+            });
+        }
+    }
+    out
 }
 
 /// Lamps' beams: how far they are seen, and how wide they are at their end, in blocks.
@@ -1860,6 +1932,7 @@ pub fn hud(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
             left: st.left.clone(),
             heat: st.heat,
             wings: false,
+            small: true,
         });
         let flies = st.flight.filter(|_| st.flies());
         let wings = car.build.body().wings;
@@ -1870,6 +1943,7 @@ pub fn hud(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
                 left: st.left.clone(),
                 heat: st.heat,
                 wings: true,
+                small: !body_has_no_small(&car),
             })
         });
         let air = flies.zip(wings).map(|(f, wings)| Air {
@@ -1933,9 +2007,13 @@ pub fn hud(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
                 let all = all.map(|(key, usual)| label(key, usual));
                 keys.push((all.join(" / "), what));
             }
-            keys.push((label("key.attack", "Left Button"), "mg"));
-            keys.push((label("key.use", "Right Button"), "cannons"));
-            keys.push((label("key.motorworks.load", "J"), "rounds"));
+            if shown.build.body().wings.is_some_and(|w| w.small.is_empty()) {
+                keys.push((label("key.attack", "Left Button"), "cannons"));
+            } else {
+                keys.push((label("key.attack", "Left Button"), "mg"));
+                keys.push((label("key.use", "Right Button"), "cannons"));
+                keys.push((label("key.motorworks.load", "J"), "rounds"));
+            }
         } else if shown.build.body().gun.is_none() {
             keys.push((label("key.jump", "Space"), "slide"));
         }

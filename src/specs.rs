@@ -5,7 +5,7 @@
 pub const SCALE: f32 = 1.2;
 
 use crate::addons::{self, Addons, Place};
-use crate::fly::Wings;
+use crate::fly::{Jets, Wings};
 use crate::gun::{Ball, Gun};
 use crate::health::{Health, Hit};
 use crate::tracks::Tracks;
@@ -142,7 +142,7 @@ pub enum Ground {
     Loose,
 }
 
-pub static BODIES: [Body; 5] = [
+pub static BODIES: [Body; 6] = [
     Body {
         id: "f1_car",
         mesh: include_bytes!("meshes/f1_car.bin"),
@@ -411,8 +411,13 @@ pub static BODIES: [Body; 5] = [
             quarter: -12.0,
             high: 19.6,
             dihedral: 0.105,
+            sweep: 0.0,
             folds: 1.74,
+            sweeps: 0.95,
             runway: 55,
+            lever: 0.025,
+            every: 5,
+            jets: None,
             small: &[[43.0, 23.7, -2.6], [56.5, 25.1, -3.6]],
             large: &[[27.0, 22.0, 9.5]],
             feels: &[
@@ -490,8 +495,13 @@ pub static BODIES: [Body; 5] = [
             quarter: -11.0,
             high: 18.9,
             dihedral: 0.105,
+            sweep: 0.0,
             folds: 1.21,
+            sweeps: 0.95,
             runway: 55,
+            lever: 0.025,
+            every: 5,
+            jets: None,
             small: &[[2.5, 36.0, 15.5]],
             large: &[[0.0, 27.0, 36.0]],
             feels: &[
@@ -508,9 +518,111 @@ pub static BODIES: [Body; 5] = [
             ],
         }),
     },
+    Body {
+        id: "me262",
+        mesh: include_bytes!("meshes/me262.bin"),
+        top: 30.0,
+        weight: 5.0,
+        wheelbase: 3.8 * 1.2,
+        engines: &["jet"],
+        seats: &["leather", "simple", "racing"],
+        wheels: &["plane"],
+        posts: &[Post {
+            role: Role::Drives,
+            hips: [0.0, 30.0, -24.5],
+            eyes: [0.0, 42.6, -26.5],
+            faces: 0.0,
+            covered: true,
+        }],
+        bounds: [2.0, 2.0],
+        hull: &[
+            Hull {
+                low: [-9.0, 15.0, 2.0],
+                high: [9.0, 37.0, 61.0],
+                part: Part::Rest,
+            },
+            Hull {
+                low: [-11.6, 14.8, -35.0],
+                high: [11.6, 45.0, 2.0],
+                part: Part::Crew,
+            },
+            Hull {
+                low: [-7.0, 18.0, -108.0],
+                high: [7.0, 39.0, -35.0],
+                part: Part::Rest,
+            },
+            // One under each wing.
+            Hull {
+                low: [28.0, 9.4, -49.0],
+                high: [44.0, 26.0, 4.0],
+                part: Part::Engine,
+            },
+            Hull {
+                low: [-44.0, 9.4, -49.0],
+                high: [-28.0, 26.0, 4.0],
+                part: Part::Engine,
+            },
+        ],
+        tough: 110.0,
+        armour: [0.0; 3],
+        closed: true,
+        revs: 1.0,
+        climbs: STEP,
+        rise: 1.0,
+        places: &[],
+        screens: [0.0; 3],
+        gun: None,
+        ball: None,
+        tracks: None,
+        // Slow to get going and wide in its turns, but nothing stops it, and its guns are terrible.
+        wings: Some(Wings {
+            pull: 0.0175,
+            top: 1.50,
+            lifts: 1.04,
+            stalls: 0.72,
+            turns: [0.030, 0.030],
+            hub: 27.0,
+            rests: 0.0,
+            belly: 9.5,
+            span: [9.6, 100.0],
+            chord: 41.0,
+            taper: 0.42,
+            quarter: -8.0,
+            sweep: 0.25,
+            high: 18.4,
+            dihedral: 0.105,
+            // Its wheels lie in the belly.
+            folds: -1.5,
+            sweeps: 0.0,
+            runway: 80,
+            lever: 0.014,
+            every: 3,
+            jets: Some(Jets {
+                mouth: [36.0, 17.4, 13.0],
+                round: 8.0,
+                long: 9.0,
+                pipe: -49.0,
+                legs: [23.0, -22.0],
+            }),
+            small: &[],
+            large: &[[4.2, 32.6, 49.0], [6.4, 29.6, 46.5]],
+            feels: &[
+                ([0.0, 24.6, 62.0], Hit::Nose),
+                ([98.0, 27.7, -31.0], Hit::Left),
+                ([-98.0, 27.7, -31.0], Hit::Right),
+                ([68.0, 24.5, -18.0], Hit::Left),
+                ([-68.0, 24.5, -18.0], Hit::Right),
+                ([36.0, 17.4, 12.0], Hit::Left),
+                ([-36.0, 17.4, 12.0], Hit::Right),
+                ([0.0, 34.0, -108.0], Hit::Tail),
+                ([0.0, 59.0, -102.0], Hit::Tail),
+                ([0.0, 46.0, -24.0], Hit::Body),
+            ],
+        }),
+    },
 ];
 
-pub static ENGINES: [Engine; 6] = [
+pub static ENGINES: [Engine; 7] = [
     Engine {
         id: "small",
         pull: 0.0060,
@@ -539,6 +651,11 @@ pub static ENGINES: [Engine; 6] = [
     Engine {
         id: "aero",
         pull: 0.0120,
+        top: 30.0,
+    },
+    Engine {
+        id: "jet",
+        pull: 0.0140,
         top: 30.0,
     },
 ];
@@ -598,9 +715,9 @@ pub struct Fitting {
     pub covers: &'static [usize],
 }
 
-/// Front left, rear right, front right and rear left are the left wing, the propeller, the right wing
-/// and the landing gear.
-pub static FITTINGS: [Fitting; 3] = [
+/// Front left, rear right, front right and rear left are the left wing, the propeller or the cowlings,
+/// the right wing and the landing gear.
+pub static FITTINGS: [Fitting; 4] = [
     Fitting {
         id: "wings",
         covers: &[0, 2],
@@ -612,6 +729,11 @@ pub static FITTINGS: [Fitting; 3] = [
     Fitting {
         id: "landing_gear",
         covers: &[3],
+    },
+    // A jet has this where others have a propeller.
+    Fitting {
+        id: "jet_cowling",
+        covers: &[1],
     },
 ];
 
@@ -669,6 +791,16 @@ impl Body {
             .map_or(0.0, |w| w.hub * folded * f64::from(SCALE) / 16.0)
     }
 
+    /// Whether one of the `FITTINGS` belongs on it.
+    pub fn fits(&self, fitting: usize) -> bool {
+        let jet = self.wings.is_some_and(|w| w.jets.is_some());
+        match FITTINGS.get(fitting).map(|f| f.id) {
+            Some("propeller") => !jet,
+            Some("jet_cowling") => jet,
+            other => other.is_some() && self.wings.is_some(),
+        }
+    }
+
     /// How far the car goes behind and ahead of its middle, and to each side, in blocks.
     pub fn ends(&self) -> [f64; 3] {
         let most = |of: fn(&Hull) -> f32| {
@@ -679,7 +811,8 @@ impl Body {
         [
             most(|h| -h.low[2]),
             most(|h| h.high[2]),
-            most(|h| h.high[0]).max(wide),
+            // An engine under a wing is no part of how wide it is.
+            most(|h| if h.low[0] < 0.0 { h.high[0] } else { 0.0 }).max(wide),
         ]
     }
 }

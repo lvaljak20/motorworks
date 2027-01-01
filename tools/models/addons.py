@@ -436,6 +436,7 @@ BOARD, DECK = 11.6, 9.1
 LAYOUT = {
     "spitfire": {},
     "bf109": {},
+    "me262": {},
     "armoured_car": {
         "lamps": {"headlamps": big_lamps},
         "nose": {"ram": ram, "sandbags": sandbags},

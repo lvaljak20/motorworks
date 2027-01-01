@@ -1,6 +1,7 @@
 //! What a vehicle can take, and what breaks when it is struck. No game code here. Places are in the
 //! car's own pixels, 16 to a metre of the real one: +x is its left, +y up and +z forward.
 
+use crate::fly::Jets;
 use crate::specs::{Body, Build, Part};
 
 pub type V3 = [f64; 3];
@@ -146,12 +147,27 @@ fn takes(body: &Body, spot: Spot) -> f64 {
     }
 }
 
+/// The box round what is ahead of a jet engine on one side.
+fn cowl(j: &Jets, side: f64) -> [V3; 2] {
+    let ([x, y, z], r) = (j.mouth, j.round);
+    let x = x * side;
+    [[x - r, y - r, z - j.long], [x + r, y + r, z]]
+}
+
 /// The box round a wheel, or round the half of a track or the part of a plane that stands for it.
 fn round(body: &Body, n: usize, (at, r): &(V3, f64)) -> [V3; 2] {
     if let Some(w) = &body.wings {
         let [root, tip] = w.span;
         let (high, [_, front, back]) = (w.at(tip)[0] + 2.0, w.at(root));
         let low = w.high - 2.0;
+        if let Some(j) = &w.jets {
+            let [x, z] = j.legs;
+            match n {
+                1 => return cowl(j, 1.0),
+                3 => return [[-x, 0.0, z - 7.0], [x, low, z + 7.0]],
+                _ => {}
+            }
+        }
         return match n {
             0 => [[root, low, back], [tip, high, front]],
             2 => [[-tip, low, back], [-root, high, front]],
@@ -215,10 +231,18 @@ pub fn meets(body: &Body, wheels: &[(V3, f64); 4], from: V3, to: V3) -> Option<M
         let [low, high] = round(body, n, w);
         (low, high, Struck::Wheel(n))
     });
-    let all = hull.chain(tyres).filter_map(|(low, high, what)| {
-        let (part, side) = enters(from, to, low, high)?;
-        Some(Meets { part, side, what })
+    let jets = body.wings.and_then(|w| w.jets);
+    let right = jets.map(|j| {
+        let [low, high] = cowl(&j, -1.0);
+        (low, high, Struck::Wheel(1))
     });
+    let all = hull
+        .chain(tyres)
+        .chain(right)
+        .filter_map(|(low, high, what)| {
+            let (part, side) = enters(from, to, low, high)?;
+            Some(Meets { part, side, what })
+        });
     all.min_by(|a, b| a.part.total_cmp(&b.part))
 }
 
@@ -437,12 +461,15 @@ impl Hit {
 /// The same for a plane, which takes it worse, most of all where it was hit.
 fn breaks(build: &mut Build, lost: f64, hit: Hit) {
     let body = build.body();
+    let jet = body.wings.is_some_and(|w| w.jets.is_some());
     let harm = 60.0 * lost.clamp(0.0, 1.5).powi(2);
     // How much of it the body gets, and which of the fittings gets it too.
     let (part, fitting) = match hit {
         Hit::Body => (1.0, None),
         Hit::Left => (0.4, Some(0)),
         Hit::Right => (0.4, Some(2)),
+        // There is no propeller on a jet, and its engines are elsewhere.
+        Hit::Nose if jet => (1.0, None),
         Hit::Nose => (1.0, Some(1)),
         Hit::Tail => (0.6, None),
         Hit::Belly => (0.5, Some(3)),
@@ -452,7 +479,7 @@ fn breaks(build: &mut Build, lost: f64, hit: Hit) {
     if let Some(n) = fitting {
         health.hurt(body, Spot::Wheel(n), harm * 1.2);
     }
-    if hit == Hit::Nose {
+    if hit == Hit::Nose && !jet {
         health.hurt(body, Spot::Engine, harm * 0.6);
     }
 }
@@ -591,6 +618,20 @@ mod tests {
         assert!(wing.wheels[0] == 0 && wing.wheels[2] == WHOLE && !wing.wrecked());
         assert!(after(1.5, Hit::Nose).wrecked());
         assert!(after(0.3, Hit::Belly).body > 900);
+        // A jet has an engine under each wing, and its cowling is ahead of that.
+        let jet = Build::named("me262", "", "", "");
+        for x in [36.0, -36.0] {
+            let up = |z: f64| {
+                let mut jet = jet;
+                shot(&mut jet, [x, -20.0, z], [x, 40.0, z], 9.0, 9.0).unwrap();
+                jet.health
+            };
+            assert!(up(9.0).wheels[1] < WHOLE && up(9.0).engine == WHOLE);
+            assert!(up(-10.0).engine < WHOLE && up(-10.0).wheels[1] == WHOLE);
+        }
+        let mut nose = jet;
+        crash(&mut nose, 1.0, Hit::Nose);
+        assert!(nose.health.engine == WHOLE && nose.health.body < WHOLE);
         // A bullet from the side into the tail, and from below into a wing.
         let shot = |from: V3, to: V3| {
             let mut plane = plane;

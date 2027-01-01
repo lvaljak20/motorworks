@@ -563,7 +563,13 @@ pub fn mended(
         Spot::Body => ("body_name", health.body),
         Spot::Engine => ("engine_name", health.engine),
         Spot::Wheel(n) if body.wings.is_some() => (
-            ["wing_left", "propeller", "wing_right", "landing_gear"][n],
+            match n {
+                0 => "wing_left",
+                2 => "wing_right",
+                3 => "landing_gear",
+                _ if body.fits(3) => "jet_cowling",
+                _ => "propeller",
+            },
             health.wheels[n],
         ),
         Spot::Wheel(n) => ("wheel", health.wheels[n]),

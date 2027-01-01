@@ -74,6 +74,13 @@
                     "type": "minecraft:model",
                     "model": "motorworks:item/armoured_car/aero_engine"
                   }
+                },
+                {
+                  "when": "jet",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/armoured_car/jet_engine"
+                  }
                 }
               ],
               "fallback": {

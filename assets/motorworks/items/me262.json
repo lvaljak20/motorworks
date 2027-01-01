@@ -1,0 +1,150 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:display_context",
+    "cases": [
+      {
+        "when": [
+          "none"
+        ],
+        "model": {
+          "type": "minecraft:composite",
+          "models": [
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 3,
+              "cases": [
+                {
+                  "when": "wreck",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/own_wreck"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/me262/own"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 0,
+              "cases": [
+                {
+                  "when": "small",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/small_engine"
+                  }
+                },
+                {
+                  "when": "medium",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/medium_engine"
+                  }
+                },
+                {
+                  "when": "large",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/large_engine"
+                  }
+                },
+                {
+                  "when": "racing",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/racing_engine"
+                  }
+                },
+                {
+                  "when": "diesel",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/diesel_engine"
+                  }
+                },
+                {
+                  "when": "aero",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/aero_engine"
+                  }
+                },
+                {
+                  "when": "jet",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/jet_engine"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/me262/jet_engine"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 1,
+              "cases": [
+                {
+                  "when": "plane",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/plane_wheels"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/me262/plane_wheels"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 2,
+              "cases": [
+                {
+                  "when": "racing",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/racing_seat"
+                  }
+                },
+                {
+                  "when": "leather",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/leather_seat"
+                  }
+                },
+                {
+                  "when": "simple",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/me262/simple_seat"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "motorworks:item/me262/leather_seat"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "motorworks:item/me262_icon"
+    }
+  }
+}

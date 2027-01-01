@@ -80,6 +80,8 @@ pub struct Weapon {
     pub heat: Heat,
     /// Whether these are the guns of a plane: cannons and machine guns.
     pub wings: bool,
+    /// And whether it has machine guns at all.
+    pub small: bool,
 }
 
 /// A size of text at which its pixels fall on the screen's.
@@ -273,7 +275,9 @@ fn weapon(host: &dyn ClientHost, draw: &mut dyn DrawContext, gun: &Weapon, small
         (format!("{}{word}", many.unwrap_or_default()), colour)
     };
     let mut under = y + 4.0;
-    for n in if gun.ready.is_some() || gun.wings {
+    for n in if !gun.small {
+        0..1
+    } else if gun.ready.is_some() || gun.wings {
         0..2
     } else {
         1..2
@@ -325,6 +329,28 @@ fn plan(draw: &mut dyn DrawContext, build: &Build, [x, y]: [f32; 2], gear: f32) 
         // The propeller is ahead of the wings, and the wheels are under them.
         let [left, nose, right, legs] = health.wheels;
         let (half, ahead) = (wide / 2.0, 12.0);
+        if build.body().fits(3) {
+            // The cowlings of a jet are on its wings, from here to there beside its middle.
+            let (near, far) = (6.0, 10.5);
+            for (x, w, state) in [
+                (0.0, half - far, left),
+                (half - far, far - near, nose),
+                (half - near, near, left),
+                (half, near, right),
+                (half + near, far - near, nose),
+                (half + far, half - far, right),
+            ] {
+                part(2.0, [x, 0.0, w, tall], state);
+            }
+            part(1.0, [0.0, 0.0, wide, tall], health.engine);
+            if gear > 0.5 {
+                for side in [-1.0, 1.0] {
+                    let at = [x + half + side * 4.6 - 1.0, y + tall / 2.0 - 1.7, 2.0, 3.0];
+                    draw.fill(at, state_of(legs));
+                }
+            }
+            return;
+        }
         part(2.0, [0.0, ahead, half, tall - ahead], left);
         part(2.0, [half, ahead, half, tall - ahead], right);
         part(2.0, [0.0, 0.0, wide, ahead], nose);

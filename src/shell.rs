@@ -23,8 +23,7 @@ const LASTS: u32 = 80;
 /// How far the balls of a canister fly, in blocks, and how far they scatter.
 const CANISTER: [f64; 2] = [45.0, 0.17];
 const SCATTERS: f64 = 0.022;
-/// Ticks between two shells of a plane's cannons, and how far ahead of it all its guns meet, in blocks.
-const CANNON: u32 = 5;
+/// How far ahead of a plane all its guns meet, in blocks.
 pub const MEETS: f32 = 80.0;
 
 /// How far off shots are seen, in blocks.
@@ -327,7 +326,7 @@ fn rattle(host: &mut dyn ServerHost) {
         st.cannons.retain(|id, (since, next, on)| {
             *on &= now.wrapping_sub(*since) < HOLDS;
             if *on && now >= *next {
-                *next = now + CANNON;
+                *next = now + 1;
                 out.push(*id);
             }
             *on || now < *next
@@ -339,6 +338,10 @@ fn rattle(host: &mut dyn ServerHost) {
             && let Some(car) = car::flier(host, player)
         {
             from_wings(host, player, &car, true, now);
+            let every = car.build.body().wings.map_or(1, |w| w.every);
+            if let Some(one) = state().as_mut().and_then(|st| st.cannons.get_mut(&id)) {
+                one.1 = now + every;
+            }
         }
     }
     for id in shoot {
@@ -378,7 +381,7 @@ fn from_wings(host: &mut dyn ServerHost, by: PlayerRef, car: &Driven, large: boo
     if guns.is_empty() {
         return;
     }
-    let turn = (now / if large { CANNON } else { 2 }) as usize;
+    let turn = (now / if large { wings.every } else { 2 }) as usize;
     let gun = guns[turn % guns.len()];
     let nose = f64::from(gun[0]) < wings.span[0];
     let works = |side: f32| nose || car.build.health.wheels[if side > 0.0 { 0 } else { 2 }] > 0;
@@ -387,7 +390,8 @@ fn from_wings(host: &mut dyn ServerHost, by: PlayerRef, car: &Driven, large: boo
         return;
     }
     if large {
-        sides = vec![sides[turn % sides.len()]];
+        // Both of a pair, before the next one.
+        sides = vec![sides[turn / guns.len() % sides.len()]];
     }
     let (kind, chosen, why) = if large {
         (Kind::Flak, 0, "no_flak")

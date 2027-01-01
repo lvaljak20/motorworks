@@ -1,0 +1,10 @@
+{
+  "loader": "motorworks:mesh",
+  "car": "me262",
+  "part": "plane_wheels",
+  "textures": {
+    "materials": "motorworks:item/me262_mesh",
+    "particle": "motorworks:item/me262_mesh",
+    "glass": "motorworks:item/glass"
+  }
+}

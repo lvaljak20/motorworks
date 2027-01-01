@@ -79,8 +79,9 @@ struct Trace {
 #[derive(Default)]
 struct State {
     traces: Vec<Trace>,
-    pipeline: Option<RenderPipelineRef>,
-    tried: u64,
+    /// What the lights and the flames are drawn with.
+    pipelines: [Option<RenderPipelineRef>; 2],
+    tried: [u64; 2],
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Mutex::default);
@@ -271,28 +272,100 @@ fn shines(t: &mut Trace, now: u64, gun: V3, l: &mut Lights) -> bool {
     true
 }
 
+const NAMES: [&str; 2] = ["glow", "flame"];
+
 pub fn pipelines(all: &mut Vec<RenderPipeline>) {
-    if let Some((own, shader)) = name().zip(name()) {
-        let line = RenderPipeline::new(own, shader, PipelineBlend::Additive, WorldDepth::Tested);
-        all.push(line.optional());
+    // Light adds to what is behind it. A flame covers it, or it would be white before a bright sky.
+    let blends = [PipelineBlend::Additive, PipelineBlend::Translucent];
+    for (n, blend) in blends.into_iter().enumerate() {
+        if let Some((own, shader)) = name(n).zip(name(n)) {
+            let line = RenderPipeline::new(own, shader, blend, WorldDepth::Tested);
+            all.push(line.optional());
+        }
     }
 }
 
-fn name() -> Option<Identifier> {
-    Identifier::parse(&format!("{ID}:glow")).ok()
+fn name(n: usize) -> Option<Identifier> {
+    Identifier::parse(&format!("{ID}:{}", NAMES[n])).ok()
+}
+
+/// Draws quads with one of the two, which is looked for first.
+fn paint(
+    host: &dyn ClientHost,
+    event: &mut RenderLevelStageEvent<'_>,
+    n: usize,
+    q: &[PipelineQuad],
+) {
+    if q.is_empty() {
+        return;
+    }
+    let now = host.millis();
+    let (mut line, look) = {
+        let mut st = state();
+        let look = st.pipelines[n].is_none() && now.saturating_sub(st.tried[n]) > 500;
+        if look {
+            st.tried[n] = now;
+        }
+        (st.pipelines[n], look)
+    };
+    if look {
+        line = name(n).and_then(|n| host.render_assets().render_pipeline(&n).ok());
+        state().pipelines[n] = line;
+    }
+    if let Some(line) = line
+        && event.draw.pipeline_quads(line, q).is_err()
+    {
+        // The game's resources were loaded anew.
+        state().pipelines[n] = None;
+    }
+}
+
+/// The fire behind a jet engine, as flame.wgsl has it: a tongue along its way that always
+/// shows its broad side, and the glow in the end of the pipe. What the colour says is how far the
+/// throttle is open, and how far on the flicker is.
+fn burns(f: &client::Flame, beat: f64, l: &mut Lights) {
+    let says = argb([f.open, beat, 0.0], 1.0);
+    let Some(to) = unit(sub(f.from, l.eye)) else {
+        return;
+    };
+    let first = l.quads.len();
+    l.round(on(f.from, f.way, 0.04), 0.62, [0.0; 3], 1.0);
+    if let Some(glow) = l.quads.get_mut(first) {
+        let uv = [[2.0, 0.0], [2.0, 1.0], [3.0, 1.0], [3.0, 0.0]];
+        *glow = PipelineQuad::new(glow.corners, uv, says);
+    }
+    let Some(side) = unit(cross(f.way, to)) else {
+        return;
+    };
+    let tip = on(f.from, f.way, 0.5 + 2.3 * f.open);
+    let wide = 0.52;
+    let corners = [
+        on(f.from, side, -wide),
+        on(tip, side, -wide),
+        on(tip, side, wide),
+        on(f.from, side, wide),
+    ];
+    let uv = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
+    l.quads.push(PipelineQuad::new(corners, uv, says));
 }
 
 /// Once a frame, when the world is drawn.
 pub fn draw(host: &dyn ClientHost, event: &mut RenderLevelStageEvent<'_>) {
-    let mut traces = std::mem::take(&mut state().traces);
-    if traces.is_empty() {
-        return;
-    }
     let now = host.millis();
     let mut l = Lights {
         eye: event.view.camera,
         quads: Vec::new(),
     };
+    let beat = (now % 600) as f64 / 600.0;
+    for (n, f) in client::flames().iter().enumerate() {
+        // Each flickers by itself.
+        burns(f, (beat + n as f64 * 0.37).fract(), &mut l);
+    }
+    paint(host, event, 1, &std::mem::take(&mut l.quads));
+    let mut traces = std::mem::take(&mut state().traces);
+    if traces.is_empty() {
+        return;
+    }
     traces.retain_mut(|t| {
         let off = [t.shot.off_x, t.shot.off_y, t.shot.off_z].map(f64::from);
         // The gun is further on than where the server had it.
@@ -300,30 +373,13 @@ pub fn draw(host: &dyn ClientHost, event: &mut RenderLevelStageEvent<'_>) {
             .map_or([t.shot.x, t.shot.y, t.shot.z], |at| on(at, off, 1.0));
         shines(t, now, gun, &mut l)
     });
-    let (line, look) = {
+    {
         let mut st = state();
         // What came in meanwhile stays.
         traces.append(&mut st.traces);
         st.traces = traces;
-        let look = st.pipeline.is_none() && now.saturating_sub(st.tried) > 500;
-        if look {
-            st.tried = now;
-        }
-        (st.pipeline, look)
-    };
-    let line = if look {
-        let found = name().and_then(|n| host.render_assets().render_pipeline(&n).ok());
-        state().pipeline = found;
-        found
-    } else {
-        line
-    };
-    if let Some(line) = line.filter(|_| !l.quads.is_empty())
-        && event.draw.pipeline_quads(line, &l.quads).is_err()
-    {
-        // The game's resources were loaded anew.
-        state().pipeline = None;
     }
+    paint(host, event, 0, &l.quads);
 }
 
 #[cfg(test)]

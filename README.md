@@ -2,13 +2,13 @@
 
 Cars, tanks and planes for [Horizon](https://playhorizon.dev), the Rust rewrite of Minecraft: Java Edition 26.4.1. European cars from the 1920s to the 1960s, crafted from vanilla materials.
 
-**Status:** a first test. There are five vehicles: a Formula 1 single-seater in the shape of 1967, a Rolls-Royce armoured car of 1920, a T-34 tank of 1942, and a Spitfire Mk V and a Bf 109 F, both of 1941.
+**Status:** a first test. There are six vehicles: a Formula 1 single-seater in the shape of 1967, a Rolls-Royce armoured car of 1920, a T-34 tank of 1942, a Spitfire Mk V and a Bf 109 F, both of 1941, and the first jet fighter, a Me 262 of 1944.
 
 ![The F1 car](docs/preview.png)
 
 ## Building a car
 
-Put a **Car Lift** on the ground and right-click it with a car's skeleton. Then click on an engine, a seat, four wheels and the body, in any order: each part appears on the skeleton. With everything on, click with an empty hand and the car comes down, ready to drive. A plane takes wings, a propeller and landing gear instead of four wheels.
+Put a **Car Lift** on the ground and right-click it with a car's skeleton. Then click on an engine, a seat, four wheels and the body, in any order: each part appears on the skeleton. With everything on, click with an empty hand and the car comes down, ready to drive. A plane takes wings, a propeller and landing gear instead of four wheels. The Me 262 takes a jet engine, which makes both of its engines, and jet cowlings instead of the propeller.
 
 To change a car, drive it onto the lift, get out and click the lift with an empty hand. Click with another part to swap it, or sneak and click with an empty hand to take the last part off. The old parts come back to you.
 
@@ -68,7 +68,7 @@ In the T-34 one drives, one has the turret, one has the machine gun in the hull,
 
 ## Planes
 
-The planes need about 55 blocks of flat ground to take off and fly at up to 30 blocks a second. The Spitfire turns tighter. The Bf 109 climbs and gains speed better, and all its guns are in its nose, so a broken wing does not silence them.
+The Spitfire and the Bf 109 need about 55 blocks of flat ground to take off, the Me 262 about 80. All three fly at up to 30 blocks a second. The Spitfire turns tightest. The Bf 109 climbs and gains speed better than the Spitfire, and all its guns are in its nose, so a broken wing does not silence them. The Me 262 climbs best and has four heavy cannons in its nose, but its engines take a while to get going and it turns widest.
 
 | Control | Action |
 |---|---|
@@ -76,8 +76,8 @@ The planes need about 55 blocks of flat ground to take off and fly at up to 30 b
 | Jump / Sprint | Throttle up / down; on the ground Sprint brakes |
 | W / S | Nose down / up |
 | A / D | Turns left / right, and the plane leans by itself |
-| Attack | Machine guns: four in the Spitfire, two in the Bf 109 |
-| Use | Cannon: two in the Spitfire, one in the Bf 109 |
+| Attack | Machine guns: four in the Spitfire, two in the Bf 109. In the Me 262, its four cannons |
+| Use | Cannon: two in the Spitfire, one in the Bf 109, four in the Me 262 |
 | J | Changes the kind of bullet |
 | Left Shift | On the ground gets out; held in the air bails out |
 

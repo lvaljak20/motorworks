@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GPR",
+    "BBB",
+    "III"
+  ],
+  "key": {
+    "G": "minecraft:lime_dye",
+    "R": "minecraft:brown_dye",
+    "P": "minecraft:glass_pane",
+    "B": "minecraft:iron_block",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "motorworks:me262_body",
+    "count": 1
+  }
+}

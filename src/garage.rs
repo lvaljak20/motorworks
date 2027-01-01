@@ -443,7 +443,8 @@ fn tell(host: &mut dyn ServerHost, player: PlayerRef, on: &Raised) {
     let wings = on.frame.map(|n| &BODIES[usize::from(n)]);
     if wings.is_some_and(|b| b.wings.is_some()) {
         let all = FITTINGS.iter().enumerate();
-        for (_, fitting) in all.filter(|(n, _)| !on.fitted(*n)) {
+        for (_, fitting) in all.filter(|(n, _)| wings.is_some_and(|b| b.fits(*n)) && !on.fitted(*n))
+        {
             let name = format!("item.{ID}.{}", fitting.id);
             needs.push(Text::translate(name, Vec::new()));
         }

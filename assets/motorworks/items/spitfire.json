@@ -74,6 +74,13 @@
                     "type": "minecraft:model",
                     "model": "motorworks:item/spitfire/aero_engine"
                   }
+                },
+                {
+                  "when": "jet",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/spitfire/jet_engine"
+                  }
                 }
               ],
               "fallback": {

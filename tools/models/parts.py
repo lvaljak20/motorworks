@@ -69,6 +69,33 @@ def vee(p, count, colour, trumpets):
     return long
 
 
+def turbine(p):
+    """A jet engine: its blades in front, the ribbed case of the compressor, six flame tubes round the
+    shaft, and the nozzle with its cone."""
+    y = 4.2
+    at = lambda z, x=0.0, up=0.0: (x, y + up, z)
+    blades = lambda q, _: PAINTS["steel"][3] if (math.atan2(q[1] - y, q[0]) / math.tau * 18 + math.hypot(q[0], q[1] - y) * 0.16) % 1 < 0.55 else PAINTS["hole"][3]
+    p.tube(at(-0.5), at(0), 3.6, "chrome", sides=14, ends=blades)
+    p.tube(at(0), at(1.6), 1.2, "red", sides=10, r2=0.5)
+    p.tube(at(-9.0), at(-0.5), 3.5, lambda q, _: PAINTS["steel"][1 if (q[2] * 0.9) % 1 < 0.3 else 3], sides=14)
+    p.tube(at(-10.0), at(-9.0), 4.1, "iron", sides=14)
+    p.tube(at(-19.0), at(-10.0), 1.9, "iron", sides=8)
+    for i in range(6):
+        t = (i + 0.5) * math.tau / 6
+        x, up = 2.6 * math.cos(t), 2.6 * math.sin(t)
+        p.tube(at(-18.6, x, up), at(-10.0, x, up), 1.3, "pipe", sides=8)
+        p.beam(at(-12.4, x * 1.42, up * 1.42), at(-11.6, x * 1.42, up * 1.42), 0.35, "copper")
+    p.tube(at(-20.0), at(-18.6), 4.1, "iron", sides=14)
+    p.tube(at(-27.0), at(-20.0), 2.9, "pipe", sides=14, r2=3.8, ends=lambda q, _: PAINTS["hole"][1])
+    p.tube(at(-29.4), at(-26.9), 0.4, "iron", sides=8, r2=1.7)
+    # What hangs on it: a pump, a box of gears and the pipes for the fuel.
+    p.box((-1.6, y + 3.2, -5.4), (1.6, y + 5.0, -1.6), "iron")
+    p.box((-0.9, y + 3.4, -8.6), (0.9, y + 4.4, -5.8), "yellow")
+    for s in (1, -1):
+        p.beam((s * 1.3, y + 3.8, -5.4), (s * 2.0, y + 3.7, -11.0), 0.3, "copper")
+        p.beam((s * 3.7, y - 0.6, -1.4), (s * 3.9, y - 0.6, -19.4), 0.3, "copper")
+
+
 def engine(name):
     p = Part(ATLAS, f"{name}_engine")
     if name == "small":
@@ -94,6 +121,8 @@ def engine(name):
         p.tube((0, 4.6, -long), (0, 4.6, -long - 2.4), 3.0, "steel", ends="iron", r2=2.4)
         for s in (1, -1):
             p.beam((s * 2.0, 9.4, -long + 1.4), (s * 2.0, 9.4, -1.4), 0.35, "copper")
+    elif name == "jet":
+        turbine(p)
     else:
         long = vee(p, 4, "black", True)
         for s in (1, -1):
@@ -313,7 +342,7 @@ def wrench():
     return p
 
 
-ENGINES, SEATS = ("small", "medium", "large", "racing", "diesel", "aero"), ("racing", "leather", "simple")
+ENGINES, SEATS = ("small", "medium", "large", "racing", "diesel", "aero", "jet"), ("racing", "leather", "simple")
 WHEELS = ("road", "offroad", "racing", "army", "tank")
 
 

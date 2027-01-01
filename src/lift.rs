@@ -111,7 +111,7 @@ impl Raised {
     /// Whether a plane has one of its `FITTINGS`.
     pub fn fitted(&self, n: usize) -> bool {
         let many = self.wheels.map_or(0, |w| w.1);
-        many & bits(n) == bits(n)
+        plane(self.frame).is_some_and(|b| b.fits(n)) && many & bits(n) == bits(n)
     }
 
     /// The car as far as things can be put on it: that takes its body.
@@ -181,6 +181,9 @@ impl Raised {
                 let (Some(body), true) = (plane(self.frame), n < FITTINGS.len()) else {
                     return Err(No::NoFit);
                 };
+                if !body.fits(n) {
+                    return Err(No::NoFit);
+                }
                 if self.fitted(n) {
                     return Err(No::There);
                 }
@@ -323,6 +326,18 @@ mod tests {
         assert_eq!(again, whole);
         let mut car = Raised::of(Build::usual(0));
         assert_eq!(car.add(Piece::Fitting(0), WHOLE), Err(No::NoFit));
+        // A jet takes cowlings and no propeller, and gives them back.
+        let jet = Raised::of(Build::usual(crate::specs::body_named("me262").unwrap()));
+        let all = jet.pieces();
+        let has = |n: u8| all.iter().any(|p| p.0 == Piece::Fitting(n));
+        assert!(all.len() == 7 && has(3) && !has(1));
+        let mut again = Raised::default();
+        again.add(all[6].0, WHOLE).unwrap();
+        assert_eq!(again.add(Piece::Fitting(1), WHOLE), Err(No::NoFit));
+        for (piece, left) in all.into_iter().rev().skip(1) {
+            again.add(piece, left).unwrap();
+        }
+        assert_eq!(again, jet);
     }
 
     #[test]

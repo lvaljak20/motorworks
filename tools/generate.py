@@ -13,7 +13,7 @@ from PIL import Image
 
 import preview
 from shape import PANE
-from models import addons, armoured, bf109, f1, parts, spitfire, t34
+from models import addons, armoured, bf109, f1, me262, parts, spitfire, t34
 
 ROOT = Path(__file__).resolve().parent.parent
 ID = "motorworks"
@@ -28,15 +28,17 @@ CARS = {
     "t34": ("T-34 (1942)", "T-34 Hull and Turret (1942)", "T-34 Skeleton (1942)", t34, ("diesel", "tank", "leather"), 0.56),
     "spitfire": ("Spitfire Mk V (1941)", "Spitfire Body (1941)", "Spitfire Skeleton (1941)", spitfire, ("aero", "plane", "leather"), 0.36),
     "bf109": ("Bf 109 F (1941)", "Bf 109 Body (1941)", "Bf 109 Skeleton (1941)", bf109, ("aero", "plane", "leather"), 0.40),
+    "me262": ("Me 262 (1944)", "Me 262 Body (1944)", "Me 262 Skeleton (1944)", me262, ("jet", "plane", "leather"), 0.33),
 }
 ENGINES = {"small": "Small Engine", "medium": "Medium Engine", "large": "Large Engine", "racing": "Racing Engine",
-           "diesel": "Tank Engine", "aero": "Aircraft Engine"}
+           "diesel": "Tank Engine", "aero": "Aircraft Engine", "jet": "Jet Engine"}
 SEATS = {"racing": "Racing Seat", "leather": "Leather Seat", "simple": "Simple Seat"}
 WHEELS = {"road": "Road Wheel", "offroad": "Off-Road Wheel", "racing": "Racing Wheel", "army": "Army Wheel",
           "tank": "Tank Track", "plane": "Aircraft Parts"}
-# What a plane has in the place of wheels. In the order of `FITTINGS`: names, the groups of `planes()`, and their pictures.
-FITTINGS = {"wings": ("Wings", (0, 2), 3.6, (0, 20, -18)), "propeller": ("Propeller", (1,), 12, (0, 27, 29)),
-            "landing_gear": ("Landing Gear", (3,), 13, (0, 11, 0))}
+# What a plane has in the place of wheels. In the order of `FITTINGS`: names, whose they are on the picture and the groups
+# of its `planes()`, how large, and the middle.
+FITTINGS = {"wings": ("Wings", spitfire, (0, 2), 3.6, (0, 20, -18)), "propeller": ("Propeller", spitfire, (1,), 12, (0, 27, 29)),
+            "landing_gear": ("Landing Gear", spitfire, (3,), 13, (0, 11, 0)), "jet_cowling": ("Jet Cowling", me262, (1,), 11.5, (36, 17, -18))}
 ADDONS = {
     "headlamps": ("Headlamps", ["G G", "IRI", " C "], {"G": "glowstone", "I": "iron_ingot", "R": "redstone", "C": "copper_ingot"},
                   "Light the road ahead"),
@@ -75,6 +77,10 @@ RECIPES = {
     "spitfire_body": (["GPR", "BIB", "III"], {"G": "green_dye", "R": "brown_dye", "P": "glass_pane", "B": BLOCK, "I": IRON}),
     "bf109_frame": (["III", " B ", "I I"], {"I": IRON, "B": BLOCK}),
     "bf109_body": (["GPY", "BIB", "III"], {"G": "gray_dye", "Y": "yellow_dye", "P": "glass_pane", "B": BLOCK, "I": IRON}),
+    "me262_frame": (["III", "BBB", "I I"], {"I": IRON, "B": BLOCK}),
+    "me262_body": (["GPR", "BBB", "III"], {"G": "lime_dye", "R": "brown_dye", "P": "glass_pane", "B": BLOCK, "I": IRON}),
+    "jet_engine": (["BFB", "CDC", "BRB"], {"B": BLOCK, "F": "blast_furnace", "C": "copper_block", "D": "diamond", "R": "redstone_block"}),
+    "jet_cowling": (["III", "C C", "III"], {"I": IRON, "C": "copper_ingot"}),
     "wings": (["III", "BLB", "III"], {"I": IRON, "B": BLOCK, "L": "leather"}),
     "propeller": ([" P ", " I ", "P P"], {"P": "oak_planks", "I": BLOCK}),
     "landing_gear": (["I I", "P P", "K K"], {"I": IRON, "P": "piston", "K": KELP}),
@@ -107,7 +113,7 @@ MESSAGES = {
     "empty": "Put a car's skeleton on the lift", "blocked": "Something is in the way",
     "wreck": "A wreck. Mend it with a wrench and iron", "whole": "Nothing left to mend",
     "field": "The rest can only be mended on a Car Lift", "iron": "Mending takes an iron ingot",
-    "mended": "%s: %s%%", "wheel": "Wheel", "wing_left": "Left wing", "wing_right": "Right wing", "propeller": "Propeller", "landing_gear": "Landing gear", "engine_name": "Engine", "body_name": "Body",
+    "mended": "%s: %s%%", "wheel": "Wheel", "wing_left": "Left wing", "wing_right": "Right wing", "propeller": "Propeller", "jet_cowling": "Jet cowling", "landing_gear": "Landing gear", "engine_name": "Engine", "body_name": "Body",
     "needs_body": "Put the body on first", "full": "No free place for it on this car", "no_place": "It does not go on this car",
     "taken": "%s taken off", "track_changed": "The track is mended",
     "crowded": "Every seat is taken", "no_seat": "No other seat is free", "no_shells": "You have no field shells for this gun", "no_rounds": "You have no rifle rounds", "no_flak": "You have no flak shells for the cannons",
@@ -188,9 +194,11 @@ def plan(name, made, usual):
     wide, tall = PLANS["plane" if hasattr(made, "planes") else "car"]
     kinds = {"engine": parts.engine(usual[0]), "seat": parts.seat(usual[2])}
     tyre = None if track_layer(made) else parts.wheel(usual[1])
-    on = [(m, f1.on_mount(kinds.get(m.name, tyre), m)) for m in made.mounts() if tyre or m.name in kinds]
-    layers = [[made.frame(), *made.bodywork()], [p for m, p in on if m.name == "engine"],
-              track_layer(made) or [p for m, p in on if m.name not in kinds]]
+    # A plane with two engines has a place for each.
+    kind = lambda m: kinds.get(m.name.split("_")[0], tyre)
+    on = [(m, f1.on_mount(kind(m), m)) for m in made.mounts() if kind(m)]
+    layers = [[made.frame(), *made.bodywork()], [p for m, p in on if m.name.startswith("engine")],
+              track_layer(made) or [p for m, p in on if kind(m) is tyre]]
     corners = np.concatenate([c * np.array(p.grow) + np.array(p.at) for l in layers for p in l for c, _, _ in p.faces])
     low, high = corners.min(0), corners.max(0)
     fine = 6
@@ -288,7 +296,7 @@ def car(name, made, usual, size):
 
 ORDER = {"f1_car": ("lamps", "nose", "deck", "horn"),
          "armoured_car": ("lamps", "nose", "sides", "cover", "left", "right", "deck", "roof", "horn"),
-         "t34": ("lamps", "nose", "sides", "cover", "left", "right", "horn"), "spitfire": (), "bf109": ()}
+         "t34": ("lamps", "nose", "sides", "cover", "left", "right", "horn"), "spitfire": (), "bf109": (), "me262": ()}
 
 
 def put_on(car):
@@ -433,9 +441,11 @@ def main():
     for name, words, zoom, middle in PARTS:
         spare(name, [shapes[name]], zoom, middle, 16)
         names[f"item.{ID}.{name}"] = words
-    groups = spitfire.planes()
-    for name, (words, which, zoom, middle) in FITTINGS.items():
-        spare(name, [p for n in which for p in groups[n]], zoom, middle, 1)
+    for name, (words, made, which, zoom, middle) in FITTINGS.items():
+        groups = made.planes()
+        # The one on the right is out of the picture.
+        shown = [p for n in which for p in groups[n] if made is spitfire or p.name.endswith("left")]
+        spare(name, shown, zoom, middle, 1)
         names[f"item.{ID}.{name}"] = words
     lift()
     glass()

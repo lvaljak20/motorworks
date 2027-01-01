@@ -68,18 +68,21 @@ pub fn wheels(body: u8) -> [([f64; 3], f64); 4] {
 pub fn fitting(name: &str) -> Option<usize> {
     match name {
         "wing_left" | "aileron_left" | "flap_left" => Some(0),
-        "prop" => Some(1),
+        "prop" | "pod_left" | "pod_right" | "fan_left" | "fan_right" => Some(1),
         "wing_right" | "aileron_right" | "flap_right" => Some(2),
-        "leg_left" | "leg_right" => Some(3),
+        "leg_left" | "leg_right" | "leg_nose" => Some(3),
         _ => None,
     }
 }
 
-/// How far forward the middle of a car's engine is, in pixels.
-pub fn engine_at(body: u8) -> f64 {
+/// The places for an engine. The same one is in both, where there are two.
+pub const ENGINE_PLACES: [&str; 2] = ["engine", "engine_right"];
+
+/// Where the middle of a car's engine is, in pixels, and its foot.
+pub fn engine_at(body: u8) -> [f32; 3] {
     let car = CARS.get(usize::from(body));
     let mount = car.and_then(|all| all.iter().find(|p| p.name == "engine"));
-    mount.map_or(0.0, |m| f64::from(m.at[2]) - 6.0)
+    mount.map_or([0.0; 3], |m| [m.at[0], m.at[1], m.at[2] - 6.0])
 }
 
 /// Reads what `tools/generate.py` writes. None if the file is cut short.
@@ -205,7 +208,8 @@ pub fn quads(config: &Tag) -> Vec<ModelLoaderQuad> {
         if part.name.ends_with("_wheels") {
             AXLES.contains(&mount.name.as_str())
         } else {
-            part.name.ends_with(&format!("_{}", mount.name))
+            let place = mount.name.trim_end_matches("_right");
+            part.name.ends_with(&format!("_{place}"))
         }
     };
     let mounts = car.iter().filter(here);
@@ -281,10 +285,20 @@ mod tests {
             }
             // A car is steered by a wheel, and a tank has what its tracks and its turret are made of.
             let tank = names.contains(&"link");
-            let plane = names.contains(&"prop");
+            let jet = names.contains(&"pod_left");
+            let plane = jet || names.contains(&"prop");
             assert!(tank || plane || names.contains(&"steering"));
             let fittings = names.iter().filter(|n| fitting(n).is_some()).count();
-            assert_eq!(fittings, if plane { 9 } else { 0 });
+            assert_eq!(
+                fittings,
+                if jet {
+                    13
+                } else if plane {
+                    9
+                } else {
+                    0
+                }
+            );
             for name in TURNS[1..]
                 .iter()
                 .chain(&crate::tracks::GEAR)

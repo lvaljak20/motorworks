@@ -11,6 +11,7 @@ const STEP: f32 = 1.0 / RATE as f32;
 
 /// What makes one engine sound unlike another.
 pub struct Voice {
+    /// None of them: a jet engine, which whines and roars.
     pub cylinders: usize,
     /// Turns a second standing, and at the most.
     pub idle: f32,
@@ -24,7 +25,7 @@ pub struct Voice {
 }
 
 /// In the order of `specs::ENGINES`.
-pub static VOICES: [Voice; 6] = [
+pub static VOICES: [Voice; 7] = [
     Voice {
         cylinders: 2,
         idle: 13.0,
@@ -79,6 +80,16 @@ pub static VOICES: [Voice; 6] = [
         opens: 2600.0,
         rough: 0.15,
         loud: 1.1,
+    },
+    // Here the pipe says nothing, and it opens to the roar.
+    Voice {
+        cylinders: 0,
+        idle: 30.0,
+        most: 145.0,
+        pipe: 1.0,
+        opens: 900.0,
+        rough: 0.0,
+        loud: 1.0,
     },
 ];
 
@@ -313,6 +324,29 @@ impl Sound {
         (ring * 0.34).clamp(-0.6, 0.6) * (0.25 + 0.75 * speed) * (speed * 12.0).min(1.0)
     }
 
+    /// Blades that whine, each row with its own note, and the roar of the gas behind.
+    fn turbine(&mut self, voice: &Voice, turns: f32) -> f32 {
+        // Two engines are never quite as fast as each other.
+        self.whine = (self.whine + turns * STEP).fract();
+        self.knock = (self.knock + turns * 1.012 * STEP).fract();
+        let note = |at: f32, blades: f32| (at * blades * TAU).sin();
+        let high = self.turning.clamp(0.0, 1.0);
+        let whine = note(self.whine, 17.0)
+            + note(self.knock, 17.0)
+            + 0.5 * note(self.whine, 23.0)
+            + 0.35 * note(self.knock, 34.0);
+        let hiss = self.noise();
+        let opens = voice.opens * (0.35 + 0.9 * high);
+        let roar = self.ends[0].step(hiss, opens);
+        let roar = self.ends[1].step(roar, opens * 1.5);
+        let low = self.noise();
+        let deep = self.still.step(low, 95.0);
+        let deep = self.back.step(deep, 160.0);
+        let much = 0.30 + 0.70 * high * high;
+        let out = roar * 2.1 * much + deep * 7.0 * much + whine * 0.045 * (1.25 - 0.55 * high);
+        (out * voice.loud).tanh() * 0.72
+    }
+
     fn sample(&mut self, voice: &Voice, load: &Load) -> i16 {
         let toward = |v: &mut f32, to: f32, rate: f32| *v += (to - *v) * rate * STEP;
         toward(&mut self.turning, load.turning, 5.5);
@@ -322,6 +356,12 @@ impl Sound {
         let most = voice.most * load.revs.max(0.3);
         let turns = voice.idle + (most - voice.idle).max(0.0) * self.turning;
         self.crank = (self.crank + turns * 0.5 * STEP).fract();
+        if voice.cylinders == 0 {
+            let engine = self.turbine(voice, turns);
+            let hiss = self.noise();
+            let wind = self.wind.step(hiss, 350.0) * self.speed.powi(2) * 0.16;
+            return ((engine + wind).clamp(-1.0, 1.0) * 30_000.0) as i16;
+        }
         let hiss = self.noise();
         // With the gas off an engine only breathes.
         let force = 0.52 + 0.48 * self.gas;

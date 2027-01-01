@@ -11,8 +11,6 @@ use crate::health::Hit;
 /// back one that glides.
 const WEIGHT: f64 = 0.016;
 const GLIDES: f64 = 0.5;
-/// How much of the throttle a tick brings.
-const LEVER: f64 = 0.025;
 const ROLLS: f64 = 0.0012;
 const BRAKES: f64 = 0.018;
 /// How fast one sinks that is far too slow.
@@ -53,19 +51,41 @@ pub struct Wings {
     /// How deep its end is beside its middle. With 0 the whole wing is an ellipse.
     pub taper: f64,
     pub quarter: f64,
+    /// How much further back that line is for each pixel to the side.
+    pub sweep: f64,
     /// How high it is in the middle, and how much it rises to its tip for each pixel.
     pub high: f64,
     pub dihedral: f64,
-    /// How far its legs fold outward, in radians.
+    /// How far its legs fold outward, in radians, and how far they swing back with it.
     pub folds: f32,
+    pub sweeps: f32,
     /// How many blocks it takes to take off.
     pub runway: u32,
+    /// How much of the throttle a tick brings.
+    pub lever: f64,
+    /// Ticks between two shells of its cannons.
+    pub every: u32,
+    pub jets: Option<Jets>,
     /// The mouths of its machine guns and of its cannons on the left; the right side has the same. One in
     /// the middle is alone.
     pub small: &'static [[f32; 3]],
     pub large: &'static [[f32; 3]],
     /// Places at its ends that run into things first.
     pub feels: &'static [([f32; 3], Hit)],
+}
+
+/// The engines of one that has no propeller, in the car's pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Jets {
+    /// The mouth of the left one's cowling, half its width, and how much of its length is ahead of the
+    /// engine itself.
+    pub mouth: [f64; 3],
+    pub round: f64,
+    pub long: f64,
+    /// How far forward the end of its pipe is, where the flame comes out.
+    pub pipe: f64,
+    /// How far out and how far forward its wheels are.
+    pub legs: [f64; 2],
 }
 
 impl Wings {
@@ -81,11 +101,8 @@ impl Wings {
                 round(part)
             };
         let high = self.high + (out - self.span[0]) * self.dihedral;
-        [
-            high,
-            self.quarter + chord * 0.25,
-            self.quarter - chord * 0.75,
-        ]
+        let quarter = self.quarter - self.sweep * out.abs();
+        [high, quarter + chord * 0.25, quarter - chord * 0.75]
     }
 }
 
@@ -189,7 +206,7 @@ impl Flight {
     }
 
     pub fn step(&mut self, stick: &Stick, wings: &Wings) -> Came {
-        self.throttle = (self.throttle + stick.throttle * LEVER).clamp(0.0, 1.0);
+        self.throttle = (self.throttle + stick.throttle * wings.lever).clamp(0.0, 1.0);
         let gives = wings.pull * self.throttle * stick.power;
         let thick = GLIDES + (1.0 - GLIDES) * self.throttle * stick.power.min(1.0);
         let air = wings.pull * (self.fast / wings.top).powi(2) * thick;
@@ -508,6 +525,11 @@ mod tests {
             (high, round.yaw)
         };
         let (spitfire, bf109) = (of("spitfire"), of("bf109"));
+        let me262 = of("me262");
+        assert!(
+            me262.0 > bf109.0 * 1.05 && bf109.1 > me262.1 * 1.05,
+            "{me262:?}"
+        );
         assert!(bf109.0 > spitfire.0 * 1.05, "{bf109:?} {spitfire:?}");
         assert!(spitfire.1 > bf109.1 * 1.08, "{bf109:?} {spitfire:?}");
     }

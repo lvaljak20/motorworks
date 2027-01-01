@@ -74,6 +74,13 @@
                     "type": "minecraft:model",
                     "model": "motorworks:item/t34/aero_engine"
                   }
+                },
+                {
+                  "when": "jet",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "motorworks:item/t34/jet_engine"
+                  }
                 }
               ],
               "fallback": {

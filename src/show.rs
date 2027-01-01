@@ -215,6 +215,9 @@ pub struct Fly {
     pub flaps: f32,
     /// How far the legs fold outward.
     pub folds: f32,
+    pub sweeps: f32,
+    /// How far its jets are open, 0 to 1.
+    pub jet: f32,
 }
 
 impl Default for Fly {
@@ -227,12 +230,14 @@ impl Default for Fly {
             rudder: 0.0,
             flaps: 0.0,
             folds: 0.0,
+            sweeps: 0.0,
+            jet: 0.0,
         }
     }
 }
 
-/// How far a plane's legs swing back as they fold, so that the wheels lie in the wings.
-const SWEEPS: f32 = 0.95;
+/// How far the leg under a nose swings back as it folds.
+const BACKWARD: f32 = 1.57;
 
 fn flown(name: &str, fly: &Fly, pose: &mut PartPose) {
     match name {
@@ -240,8 +245,10 @@ fn flown(name: &str, fly: &Fly, pose: &mut PartPose) {
         "leg_left" | "leg_right" => {
             let side = if name == "leg_left" { 1.0 } else { -1.0 };
             pose.z_rot = side * (1.0 - fly.gear) * fly.folds;
-            pose.x_rot = (1.0 - fly.gear) * SWEEPS;
+            pose.x_rot = (1.0 - fly.gear) * fly.sweeps;
         }
+        "leg_nose" => pose.x_rot = (1.0 - fly.gear) * BACKWARD,
+        "fan_left" | "fan_right" => pose.z_rot = -fly.prop,
         "aileron_left" => pose.x_rot = -0.35 * fly.aileron,
         "aileron_right" => pose.x_rot = 0.35 * fly.aileron,
         "flap_left" | "flap_right" => pose.x_rot = -0.9 * fly.flaps,
@@ -349,7 +356,8 @@ pub fn car(draw: &mut dyn BlockEntityDrawContext, on: &Raised, look: &Look) {
             }
             flown(name, &look.fly, &mut pose);
             let gear = crate::tracks::GEAR.contains(name);
-            let seen = !gear && *name != models::PANES && (*name == "frame" || on.body);
+            let apart = gear || *name == models::PANES;
+            let seen = !apart && (*name == "frame" || on.body);
             Some(PartOverride::new(*index, pose, seen))
         })
         .collect();
@@ -360,7 +368,6 @@ pub fn car(draw: &mut dyn BlockEntityDrawContext, on: &Raised, look: &Look) {
     if !draw.kept_model(own.model, &posed, &sprite, tint) {
         unseen(&sprite, own.model.parts);
     }
-
     if let (Some(more), Some(car)) = (&all.addons, on.dressed()) {
         addons(draw, more, &car, look, lands.body);
     }
@@ -383,7 +390,9 @@ pub fn car(draw: &mut dyn BlockEntityDrawContext, on: &Raised, look: &Look) {
         };
         if let Some(e) = on.engine.and_then(|n| ENGINES.get(usize::from(n))) {
             let off = [0.0, lands.engine * 14.0, 0.0];
-            put(&format!("{}_engine", e.id), "engine", off, [0.0; 2]);
+            for place in models::ENGINE_PLACES {
+                put(&format!("{}_engine", e.id), place, off, [0.0; 2]);
+            }
         }
         if let Some(s) = on.seat.and_then(|n| SEATS.get(usize::from(n))) {
             let off = [0.0, lands.seat * 14.0, 0.0];
